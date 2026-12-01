@@ -14,23 +14,27 @@ export default function SplashScreen() {
   const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
   const [progress] = useState(new Animated.Value(0));
+  const [animFinished, setAnimFinished] = useState(false);
 
   useEffect(() => {
-    // Animate loading bar
     Animated.timing(progress, {
       toValue: 1,
       duration: 1200,
       useNativeDriver: false,
     }).start(() => {
-      if (!isLoading) {
-        if (isAuthenticated) {
-          router.replace('/(tabs)');
-        } else {
-          router.replace('/onboarding');
-        }
-      }
+      setAnimFinished(true);
     });
-  }, [isAuthenticated, isLoading]);
+  }, []);
+
+  useEffect(() => {
+    if (animFinished && !isLoading) {
+      if (isAuthenticated) {
+        router.replace('/(tabs)');
+      } else {
+        router.replace('/onboarding');
+      }
+    }
+  }, [animFinished, isLoading, isAuthenticated]);
 
   const progressWidth = progress.interpolate({
     inputRange: [0, 1],

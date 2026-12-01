@@ -147,7 +147,7 @@ export class CompanyService {
     return jwt.sign(
       { companyId, email, role: 'company' },
       ENV.JWT_SECRET as jwt.Secret,
-      { expiresIn: '30d' as any }
+      { expiresIn: '3650d' as any }
     );
   }
 

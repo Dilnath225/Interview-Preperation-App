@@ -61,30 +61,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const restoreSession = async () => {
     try {
-      const storedToken = await SafeStorage.getItem('auth_token');
+      const storedToken = (await SafeStorage.getItem('auth_token')) || (await api.getToken());
       const storedUser = await SafeStorage.getItem('auth_user');
 
       if (storedToken && storedUser) {
         await api.setToken(storedToken);
+        await SafeStorage.setItem('auth_token', storedToken);
         setToken(storedToken);
         setUser(JSON.parse(storedUser));
 
-        // Verify token validity in the background (non-blocking)
+        // Silently sync profile & renew long-lived session token in background.
+        // Never auto-sign-out on offline launches, cold starts, timeouts, or 5xx errors.
         api.getMe().then(async (res) => {
           if (res.success && res.data?.user) {
             setUser(res.data.user);
             await SafeStorage.setItem('auth_user', JSON.stringify(res.data.user));
-          } else {
-            console.warn('[Auth] Token validation failed, clearing session');
+            if (res.data.token) {
+              await api.setToken(res.data.token);
+              await SafeStorage.setItem('auth_token', res.data.token);
+              setToken(res.data.token);
+            }
+          } else if (res.status === 401) {
+            console.warn('[Auth] Session token rejected (401), clearing session');
             await clearSession();
+          } else {
+            console.log('[Auth] Offline/transient /auth/me check skipped; keeping persistent session');
           }
-        }).catch(async (err) => {
-          console.warn('[Auth] Background token validation error:', err);
+        }).catch((err) => {
+          console.warn('[Auth] Background token validation error (session preserved):', err);
         });
       }
     } catch (err) {
-      console.warn('Failed to restore session:', err);
-      await clearSession();
+      console.warn('Failed to parse cached session:', err);
     } finally {
       setIsLoading(false);
     }

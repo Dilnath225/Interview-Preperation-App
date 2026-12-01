@@ -20,51 +20,84 @@ export default function DashboardPage() {
   const selectUser = useStore((s) => s.selectUser);
 
   const socketRef = useRef<Socket | null>(null);
+  const selectedUserIdRef = useRef<string | null>(selectedUserId);
   const [connected, setConnected] = useState(false);
   const [onlineCount, setOnlineCount] = useState(0);
   const [stats, setStats] = useState({ totalUsers: 0, onlineUsers: 0, totalInterviews: 0, totalApplications: 0 });
 
-  // ── Load REST data ──
+  selectedUserIdRef.current = selectedUserId;
+
+  // ── Load REST data (also syncs across multi-instance Cloud Run containers) ──
   const loadInitialData = useCallback(async () => {
     if (!token) return;
     try {
-      const [usersRes, statsRes] = await Promise.all([
+      const currentSelectedId = selectedUserIdRef.current;
+      const [usersRes, statsRes, trailRes] = await Promise.all([
         apiGet('/api/admin/users', token),
         apiGet('/api/admin/stats', token),
+        currentSelectedId
+          ? apiGet(`/api/admin/users/${currentSelectedId}/trail?limit=200`, token).catch(() => null)
+          : Promise.resolve(null),
       ]);
 
       if (usersRes.success) {
+        const prevUsers = useStore.getState().users;
         const map = new Map<string, TelemetryUser>();
+        let activeCount = 0;
         for (const u of usersRes.data.users) {
+          const prev = prevUsers.get(u.id);
+          const isOnline = Boolean(u.isOnline);
+          if (isOnline) activeCount += 1;
           map.set(u.id, {
             userId: u.id,
             name: u.name,
             email: u.email,
-            activity: 'IDLE',
+            activity: prev?.activity || 'IDLE',
             latitude: u.lastLat,
             longitude: u.lastLng,
             lastSeenAt: u.lastSeenAt,
-            isOnline: u.isOnline,
+            isOnline,
             targetRole: u.targetRole,
             readinessScore: u.readinessScore,
           });
         }
         setUsers(map);
+        setOnlineCount(activeCount);
       }
 
       if (statsRes.success) {
         setStats(statsRes.data);
       }
-    } catch (err) {
-      console.error('Failed to load initial data:', err);
-    }
-  }, [token, setUsers]);
 
-  // ── Socket connection ──
+      if (trailRes?.success) {
+        setTrail(trailRes.data.trail);
+      }
+    } catch (err) {
+      console.error('Failed to sync telemetry data:', err);
+    }
+  }, [token, setUsers, setTrail]);
+
+  // ── Socket connection + 4s live multi-instance REST sync ──
   useEffect(() => {
     if (!token) return;
 
     loadInitialData();
+
+    const syncInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadInitialData();
+      }
+    }, 4000);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadInitialData();
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleVisibilityOrFocus);
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
 
     const socket = io(API_BASE, {
       auth: { token },
@@ -102,19 +135,35 @@ export default function DashboardPage() {
         });
       }
       setUsers(map);
-      setOnlineCount(roster.length);
+      setOnlineCount(Array.from(map.values()).filter((u) => u.isOnline).length);
     });
 
     // ── Live pings ──
     socket.on('telemetry:live_ping', (data: any) => {
+      const tsIso = data.timestamp ? new Date(data.timestamp).toISOString() : new Date().toISOString();
       updateUser(data.userId, {
         latitude: data.latitude,
         longitude: data.longitude,
         activity: data.activityContext || 'IDLE',
         name: data.name,
         email: data.email,
+        lastSeenAt: tsIso,
         isOnline: true,
       });
+
+      if (selectedUserIdRef.current === data.userId) {
+        const currentTrail = useStore.getState().trail;
+        setTrail([
+          {
+            latitude: data.latitude,
+            longitude: data.longitude,
+            activityContext: data.activityContext || 'IDLE',
+            recordedAt: tsIso,
+          },
+          ...currentTrail.slice(0, 199),
+        ]);
+      }
+      setOnlineCount(Array.from(useStore.getState().users.values()).filter((u) => u.isOnline).length);
     });
 
     // ── Activity updates ──
@@ -124,22 +173,27 @@ export default function DashboardPage() {
 
     // ── User connect / disconnect ──
     socket.on('telemetry:user_connected', (data: any) => {
-      updateUser(data.userId, { isOnline: true, name: data.name, email: data.email });
-      setOnlineCount((c) => c + 1);
+      updateUser(data.userId, { isOnline: true, name: data.name, email: data.email, lastSeenAt: new Date().toISOString() });
+      setOnlineCount(Array.from(useStore.getState().users.values()).filter((u) => u.isOnline).length);
     });
 
     socket.on('telemetry:user_disconnected', (data: any) => {
       removeUser(data.userId);
-      setOnlineCount((c) => Math.max(0, c - 1));
+      setOnlineCount(Array.from(useStore.getState().users.values()).filter((u) => u.isOnline).length);
     });
 
     socketRef.current = socket;
 
     return () => {
+      clearInterval(syncInterval);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      }
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [token]);
+  }, [token, loadInitialData]);
 
   // ── Load trail when user selected ──
   useEffect(() => {

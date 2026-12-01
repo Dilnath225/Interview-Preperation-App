@@ -202,8 +202,12 @@ export default function CompanyDashboardScreen() {
       ]);
 
       if (!profileRes?.success) {
-        // Not authenticated as company
-        router.replace('/company-auth');
+        if (profileRes?.status === 401) {
+          // Token missing or invalid
+          router.replace('/company-auth');
+          return;
+        }
+        Alert.alert('Connection Issue', 'Could not refresh recruiter workspace right now. Please try again.');
         return;
       }
 

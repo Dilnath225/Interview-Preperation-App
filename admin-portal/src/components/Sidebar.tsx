@@ -151,7 +151,11 @@ function UserRow({
           {cfg.label}
         </span>
         <span className={`text-[8px] font-medium ${user.latitude != null ? 'text-emerald-400' : 'text-slate-500'}`}>
-          {user.latitude != null ? 'GPS Active' : 'No GPS'}
+          {user.latitude != null
+            ? user.lastSeenAt && Date.now() - new Date(user.lastSeenAt).getTime() < 90_000
+              ? 'Live GPS'
+              : 'GPS Active'
+            : 'No GPS'}
         </span>
       </div>
     </button>

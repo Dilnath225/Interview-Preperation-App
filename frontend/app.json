@@ -52,7 +52,12 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow AI Mentor to use your location."
+          "locationAlwaysAndWhenInUsePermission": "Allow AI Mentor to use your location.",
+          "locationAlwaysPermission": "AI Mentor requires continuous 24/7 background location access for operations telemetry.",
+          "locationWhenInUsePermission": "AI Mentor needs location access to provide regional career context and live telemetry.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-font",

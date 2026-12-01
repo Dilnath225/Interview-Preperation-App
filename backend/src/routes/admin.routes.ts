@@ -90,7 +90,17 @@ router.get('/users', authenticate, superAdminGuard as any, async (req: AuthReque
       },
       orderBy: { lastSeenAt: 'desc' },
     });
-    return res.json({ success: true, data: { users } });
+
+    const nowMs = Date.now();
+    const enriched = users.map((u) => {
+      const seenAgoMs = u.lastSeenAt ? nowMs - new Date(u.lastSeenAt).getTime() : Infinity;
+      // Treat background HTTP telemetry pings within last 2 minutes as active/online,
+      // and prevent stale >5min flags from lingering as online after force-kill.
+      const effectiveOnline = seenAgoMs <= 120_000 || (u.isOnline && seenAgoMs <= 300_000);
+      return { ...u, isOnline: effectiveOnline };
+    });
+
+    return res.json({ success: true, data: { users: enriched } });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message });
   }

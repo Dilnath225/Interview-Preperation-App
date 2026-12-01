@@ -37,8 +37,8 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
 }
 
 // ── Constants ──
-const THROTTLE_MS = 20_000; // 20 seconds
-const DISPLACEMENT_THRESHOLD = 30; // meters
+const THROTTLE_MS = 10_000; // 10 seconds
+const DISPLACEMENT_THRESHOLD = 10; // meters
 const ADMIN_ROOM = 'super-admin-telemetry';
 
 // ── Socket user metadata attached during auth ──

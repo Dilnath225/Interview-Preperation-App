@@ -49,12 +49,24 @@ function FitBounds({ users }: { users: TelemetryUser[] }) {
   return null;
 }
 
+function formatRelativeTime(iso?: string): string {
+  if (!iso) return 'Unknown';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 10) return 'Just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
 // ── Auto-pan / fly to selected user ──
 function FocusSelectedUser({ selectedUser }: { selectedUser: TelemetryUser | null }) {
   const map = useMap();
   useEffect(() => {
     if (selectedUser?.latitude != null && selectedUser?.longitude != null) {
-      map.flyTo([selectedUser.latitude, selectedUser.longitude], 13, { duration: 1.2 });
+      map.flyTo([selectedUser.latitude, selectedUser.longitude], Math.max(map.getZoom(), 14), { duration: 1.0 });
     }
   }, [selectedUser?.userId, selectedUser?.latitude, selectedUser?.longitude, map]);
   return null;
@@ -258,6 +270,15 @@ export default function LiveMap() {
                     : 'Awaiting device ping'}
                 </span>
               </div>
+
+              {selectedUser.lastSeenAt && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Last Updated:</span>
+                  <span className="text-slate-300 text-[11px]">
+                    {formatRelativeTime(selectedUser.lastSeenAt)} ({new Date(selectedUser.lastSeenAt).toLocaleTimeString()})
+                  </span>
+                </div>
+              )}
 
               {selectedUser.latitude != null && selectedUser.longitude != null && (
                 <p className="text-[10px] text-emerald-400 flex items-center gap-1">

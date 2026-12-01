@@ -206,11 +206,11 @@ export class AuthService {
   }
 
   /**
-   * Generates a signed JWT access token
+   * Generates a long-lived signed JWT access token (persists until explicit user sign-out)
    */
   static generateToken(userId: string, email: string): string {
     return jwt.sign({ id: userId, email }, ENV.JWT_SECRET as jwt.Secret, {
-      expiresIn: (ENV.JWT_EXPIRES_IN || '7d') as any,
+      expiresIn: '3650d' as any,
     });
   }
 

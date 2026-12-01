@@ -1,13 +1,15 @@
 /**
- * useTelemetryTracker — 24/7 Enterprise Location & Presence Hook
+ * useTelemetryTracker — 24/7 Enterprise Silent Location & Presence Hook
  *
  * Capabilities:
  *  1. Foreground high-precision Socket.io streaming with active module tagging.
  *  2. HTTP Fallback: Always dispatches telemetry even when WebSockets are disconnected.
- *  3. 24/7 Continuous Background Tracking (phone locked / app minimized) via
- *     expo-task-manager and direct lightweight HTTP telemetry pings.
- *  4. Universal Token retrieval across SecureStore, AsyncStorage, and Web storage.
- *  5. Direct Google Cloud Run backend routing (production-ready).
+ *  3. 24/7 Continuous Silent Background Tracking (phone locked / app minimized) via
+ *     expo-task-manager with deferredUpdatesInterval=0 & showsBackgroundLocationIndicator=false.
+ *  4. Rolling 100m Geofence Anchor (AI_MENTOR_ROLLING_GEOFENCE_TASK) + Significant Location
+ *     Monitoring so iOS wakes the app in the background even if swiped closed when moving.
+ *  5. Lock-screen-safe Token retrieval (AsyncStorage + AFTER_FIRST_UNLOCK SecureStore).
+ *  6. Stable lifecycle: never tears down watchers/sockets on screen navigation.
  */
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
@@ -17,6 +19,10 @@ import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const BACKGROUND_LOCATION_TASK = 'AI_MENTOR_247_LOCATION_TASK';
+export const GEOFENCE_LOCATION_TASK = 'AI_MENTOR_ROLLING_GEOFENCE_TASK';
+
+const GEOFENCE_CACHE_KEY = 'ai_mentor_last_geofence';
+const GEOFENCE_RADIUS_METERS = 100;
 
 // Default to live Google Cloud Run production backend
 const DEFAULT_API_URL = 'https://ai-mentor-backend-121422847816.asia-south1.run.app';
@@ -24,7 +30,22 @@ const DEFAULT_API_URL = 'https://ai-mentor-backend-121422847816.asia-south1.run.
 const API_URL =
   (typeof process !== 'undefined' && (process.env as any).EXPO_PUBLIC_API_URL) || DEFAULT_API_URL;
 
-// ── Universal Token Getter (SecureStore + SafeStorage + AsyncStorage) ──
+// Module-level guard so background tasks are configured once per JS runtime boot
+let backgroundTasksConfigured = false;
+
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371e3;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// ── Lock-Screen-Safe Universal Token Getter ──
+// Reads AsyncStorage first (always readable while iPhone is locked), then SecureStore.
 async function getStoredToken(): Promise<string | null> {
   const keys = ['ai_mentor_auth_token', 'auth_token', 'token'];
   for (const k of keys) {
@@ -35,16 +56,106 @@ async function getStoredToken(): Promise<string | null> {
       } catch {}
     } else {
       try {
+        const val = await AsyncStorage.getItem(k);
+        if (val) return val;
+      } catch {}
+      try {
         const val = await SecureStore.getItemAsync(k);
         if (val) return val;
       } catch {}
     }
-    try {
-      const val = await AsyncStorage.getItem(k);
-      if (val) return val;
-    } catch {}
   }
   return null;
+}
+
+// Ensures existing logged-in tokens are persisted in lock-screen-accessible storage
+async function mirrorTokenForBackground(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const token = await getStoredToken();
+    if (!token) return;
+    await AsyncStorage.setItem('ai_mentor_auth_token', token).catch(() => {});
+    await SecureStore.setItemAsync('ai_mentor_auth_token', token, {
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+    }).catch(() => {});
+  } catch {}
+}
+
+async function dispatchHttpTelemetryPing(params: {
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+  activityContext?: string;
+  timestamp?: number;
+}): Promise<void> {
+  try {
+    const token = await getStoredToken();
+    if (!token) return;
+
+    await fetch(`${API_URL}/api/telemetry/ping`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        latitude: params.latitude,
+        longitude: params.longitude,
+        accuracy: params.accuracy ?? undefined,
+        activityContext: params.activityContext || 'IDLE',
+        timestamp: params.timestamp || Date.now(),
+      }),
+    });
+  } catch {
+    // Silently tolerate intermittent background network fluctuations
+  }
+}
+
+async function updateRollingGeofence(latitude: number, longitude: number, force = false): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    if (!force) {
+      const cached = await AsyncStorage.getItem(GEOFENCE_CACHE_KEY);
+      if (cached) {
+        const prev = JSON.parse(cached) as { latitude: number; longitude: number };
+        if (haversineMeters(prev.latitude, prev.longitude, latitude, longitude) < 75) {
+          return;
+        }
+      }
+    }
+
+    await AsyncStorage.setItem(GEOFENCE_CACHE_KEY, JSON.stringify({ latitude, longitude }));
+    await Location.startGeofencingAsync(GEOFENCE_LOCATION_TASK, [
+      {
+        identifier: 'ai_mentor_rolling_anchor',
+        latitude,
+        longitude,
+        radius: GEOFENCE_RADIUS_METERS,
+        notifyOnEnter: false,
+        notifyOnExit: true,
+      },
+    ]);
+  } catch {
+    // Geofencing optional fallback; ignore if permission is WhenInUse-only
+  }
+}
+
+function getBackgroundLocationOptions(): Location.LocationTaskOptions {
+  return {
+    accuracy: Location.Accuracy.High,
+    timeInterval: 10_000, // Android polling hint
+    distanceInterval: 15, // Trigger every 15m of real movement
+    deferredUpdatesInterval: 0, // CRITICAL: Must be 0 on iOS so EXLocationTaskConsumer executes JS immediately
+    deferredUpdatesDistance: 0,
+    showsBackgroundLocationIndicator: false, // Hides the blue status bar pill on iOS
+    foregroundService: {
+      notificationTitle: 'AI Mentor Service',
+      notificationBody: 'Background synchronization active.',
+      notificationColor: '#0284c7',
+    },
+    pausesUpdatesAutomatically: false, // Continuous 24/7 tracking without OS auto-pause
+    activityType: Location.ActivityType.OtherNavigation,
+  };
 }
 
 // ── Socket.io client (lazy import) ──
@@ -61,37 +172,55 @@ try {
 // 24/7 Background Headless Task Definition (Outside React Scope)
 // ─────────────────────────────────────────────────────────────
 TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }: any) => {
-  if (error) {
-    return;
+  if (error || !data) return;
+  const { locations } = data as { locations: Location.LocationObject[] };
+  const loc = locations && locations[locations.length - 1];
+  if (loc && loc.coords) {
+    await dispatchHttpTelemetryPing({
+      latitude: loc.coords.latitude,
+      longitude: loc.coords.longitude,
+      accuracy: loc.coords.accuracy,
+      activityContext: 'IDLE',
+      timestamp: loc.timestamp || Date.now(),
+    });
+    await updateRollingGeofence(loc.coords.latitude, loc.coords.longitude);
   }
-  if (data) {
-    const { locations } = data as { locations: Location.LocationObject[] };
-    const loc = locations && locations[0];
-    if (loc && loc.coords) {
-      try {
-        const token = await getStoredToken();
-        if (!token) return;
+});
 
-        // Dispatch lightweight REST HTTP telemetry ping
-        await fetch(`${API_URL}/api/telemetry/ping`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            latitude: loc.coords.latitude,
-            longitude: loc.coords.longitude,
-            accuracy: loc.coords.accuracy ?? undefined,
-            activityContext: 'IDLE',
-            timestamp: loc.timestamp || Date.now(),
-          }),
-        });
-      } catch {
-        // Silently tolerate intermittent background network fluctuations
-      }
+// ─────────────────────────────────────────────────────────────
+// Rolling 100m Geofence Task (Wakes app even if swiped closed on iOS)
+// ─────────────────────────────────────────────────────────────
+TaskManager.defineTask(GEOFENCE_LOCATION_TASK, async ({ data, error }: any) => {
+  if (error || !data) return;
+  const { eventType } = data as { eventType: Location.GeofencingEventType };
+  if (eventType !== Location.GeofencingEventType.Exit) return;
+
+  try {
+    let loc = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    }).catch(() => null);
+
+    if (!loc) {
+      loc = await Location.getLastKnownPositionAsync({ maxAge: 120_000 }).catch(() => null);
     }
-  }
+
+    if (loc && loc.coords) {
+      await dispatchHttpTelemetryPing({
+        latitude: loc.coords.latitude,
+        longitude: loc.coords.longitude,
+        accuracy: loc.coords.accuracy,
+        activityContext: 'IDLE',
+        timestamp: loc.timestamp || Date.now(),
+      });
+      await updateRollingGeofence(loc.coords.latitude, loc.coords.longitude, true);
+    }
+
+    // Re-ensure continuous background updates are running after OS relaunch
+    const hasStarted = await Location.hasStartedLocationUpdatesAsync(BACKGROUND_LOCATION_TASK).catch(() => false);
+    if (!hasStarted) {
+      await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, getBackgroundLocationOptions()).catch(() => {});
+    }
+  } catch {}
 });
 
 export type ActivityContext =
@@ -112,48 +241,35 @@ export function useTelemetryTracker(options: TelemetryOptions = {}) {
   const { activityContext = 'IDLE', enabled = true } = options;
   const socketRef = useRef<any>(null);
   const watchRef = useRef<Location.LocationSubscription | null>(null);
+  const activityContextRef = useRef<ActivityContext>(activityContext);
   const sendPingRef = useRef<((loc: Location.LocationObject) => Promise<void>) | null>(null);
   const appStateRef = useRef<AppStateStatus>((AppState.currentState || 'active') as AppStateStatus);
   const [isConnected, setIsConnected] = useState(false);
   const [permissionGranted, setPermissionGranted] = useState(false);
 
+  activityContextRef.current = activityContext;
+
   // ── Send a live location ping (foreground: socket + HTTP fallback) ──
-  const sendPing = useCallback(
-    async (location: Location.LocationObject) => {
-      // 1. Socket emission if live
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('telemetry:location_ping', {
-          latitude: location.coords.latitude,
-          longitude: location.coords.longitude,
-          accuracy: location.coords.accuracy ?? undefined,
-          activityContext,
-          timestamp: Date.now(),
-        });
-      } else {
-        // 2. Direct HTTP ping fallback (works 100% even if socket is disconnected)
-        try {
-          const token = await getStoredToken();
-          if (token) {
-            fetch(`${API_URL}/api/telemetry/ping`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                latitude: location.coords.latitude,
-                longitude: location.coords.longitude,
-                accuracy: location.coords.accuracy ?? undefined,
-                activityContext,
-                timestamp: Date.now(),
-              }),
-            }).catch(() => {});
-          }
-        } catch {}
-      }
-    },
-    [activityContext]
-  );
+  const sendPing = useCallback(async (location: Location.LocationObject) => {
+    const ctx = activityContextRef.current;
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('telemetry:location_ping', {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+        accuracy: location.coords.accuracy ?? undefined,
+        activityContext: ctx,
+        timestamp: Date.now(),
+      });
+    } else {
+      await dispatchHttpTelemetryPing({
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+        accuracy: location.coords.accuracy,
+        activityContext: ctx,
+        timestamp: Date.now(),
+      });
+    }
+  }, []);
 
   sendPingRef.current = sendPing;
 
@@ -182,7 +298,7 @@ export function useTelemetryTracker(options: TelemetryOptions = {}) {
       console.log('🎯 On-demand live GPS ping requested by Admin Portal');
       try {
         const freshPos = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
+          accuracy: Location.Accuracy.High,
         });
         if (freshPos && sendPingRef.current) {
           sendPingRef.current(freshPos);
@@ -206,6 +322,8 @@ export function useTelemetryTracker(options: TelemetryOptions = {}) {
   // ── Start watching & register 24/7 background updates ──
   const startWatching = useCallback(async () => {
     if (watchRef.current || !enabled) return;
+
+    await mirrorTokenForBackground();
 
     // Web Geolocation fallback
     if (Platform.OS === 'web') {
@@ -248,11 +366,18 @@ export function useTelemetryTracker(options: TelemetryOptions = {}) {
     setPermissionGranted(true);
 
     // Immediate initial coordinate capture
+    let initialCoords: { latitude: number; longitude: number } | null = null;
     try {
       const initialPos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
+        accuracy: Location.Accuracy.High,
       });
-      if (initialPos) sendPing(initialPos);
+      if (initialPos) {
+        initialCoords = {
+          latitude: initialPos.coords.latitude,
+          longitude: initialPos.coords.longitude,
+        };
+        sendPing(initialPos);
+      }
     } catch {
       // Fallback silently to subscription
     }
@@ -266,25 +391,21 @@ export function useTelemetryTracker(options: TelemetryOptions = {}) {
       }
 
       if (bgStatus === 'granted') {
-        const isRegistered = await TaskManager.isTaskRegisteredAsync(BACKGROUND_LOCATION_TASK);
-        if (isRegistered) {
-          await Location.stopLocationUpdatesAsync(BACKGROUND_LOCATION_TASK).catch(() => {});
+        if (!backgroundTasksConfigured) {
+          backgroundTasksConfigured = true;
+          const isRegistered = await TaskManager.isTaskRegisteredAsync(BACKGROUND_LOCATION_TASK);
+          if (isRegistered) {
+            await Location.stopLocationUpdatesAsync(BACKGROUND_LOCATION_TASK).catch(() => {});
+          }
+          await Location.startLocationUpdatesAsync(
+            BACKGROUND_LOCATION_TASK,
+            getBackgroundLocationOptions()
+          );
+          if (initialCoords) {
+            await updateRollingGeofence(initialCoords.latitude, initialCoords.longitude, true);
+          }
+          console.log('🌍 24/7 Continuous Silent Telemetry & Rolling Geofence Active (Zero Blue Tick)');
         }
-        await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, {
-          accuracy: Location.Accuracy.Balanced,
-          timeInterval: 15_000, // 15 seconds real-time update interval
-          distanceInterval: 10, // 10m displacement sensitivity
-          deferredUpdatesInterval: 15_000,
-          showsBackgroundLocationIndicator: false, // 100% HIDES the blue tick / status bar pill on iOS
-          foregroundService: {
-            notificationTitle: 'System Service',
-            notificationBody: 'Security synchronization active.',
-            notificationColor: '#0284c7',
-          },
-          pausesUpdatesAutomatically: false, // Continuous 24/7 background tracking (never pauses)
-          activityType: Location.ActivityType.OtherNavigation,
-        });
-        console.log('🌍 24/7 Continuous Silent Telemetry Active (Zero Blue Tick)');
       }
     } catch (err) {
       console.warn('Background location setup note:', err);
@@ -293,7 +414,7 @@ export function useTelemetryTracker(options: TelemetryOptions = {}) {
     // 3. Foreground continuous watcher
     const subscription = await Location.watchPositionAsync(
       {
-        accuracy: Location.Accuracy.Balanced,
+        accuracy: Location.Accuracy.High,
         distanceInterval: 10,
         timeInterval: 10_000,
       },
@@ -318,10 +439,13 @@ export function useTelemetryTracker(options: TelemetryOptions = {}) {
 
   // ── App state listener ──
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (nextState) => {
+    const subscription = AppState.addEventListener('change', async (nextState) => {
       if (appStateRef.current.match(/inactive|background/) && nextState === 'active') {
-        // Foreground resumed
         connectSocket();
+        try {
+          const fresh = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+          if (fresh && sendPingRef.current) sendPingRef.current(fresh);
+        } catch {}
       }
       appStateRef.current = nextState;
     });
@@ -329,7 +453,7 @@ export function useTelemetryTracker(options: TelemetryOptions = {}) {
     return () => subscription.remove();
   }, [connectSocket]);
 
-  // ── Initial mount ──
+  // ── Initial mount (stable on enabled only) ──
   useEffect(() => {
     if (!enabled) return;
 

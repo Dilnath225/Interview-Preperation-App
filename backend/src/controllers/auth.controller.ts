@@ -78,6 +78,7 @@ export class AuthController {
       },
     });
 
-    return sendResponse(res, 200, { user }, 'User profile retrieved');
+    const refreshedToken = user ? AuthService.generateToken(user.id, user.email) : undefined;
+    return sendResponse(res, 200, { user, token: refreshedToken }, 'User profile retrieved');
   };
 }

@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // =========================================================
 // Backend API Endpoint Configuration
@@ -105,7 +106,11 @@ const storage = {
       }
     }
     try {
-      return await SecureStore.getItemAsync(key);
+      const val = await SecureStore.getItemAsync(key);
+      if (val) return val;
+    } catch (e) {}
+    try {
+      return await AsyncStorage.getItem(key);
     } catch (e) {
       return null;
     }
@@ -118,7 +123,13 @@ const storage = {
       return;
     }
     try {
-      await SecureStore.setItemAsync(key, value);
+      // Allow Keychain read in background even when device screen is locked
+      await SecureStore.setItemAsync(key, value, {
+        keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+      });
+    } catch (e) { }
+    try {
+      await AsyncStorage.setItem(key, value);
     } catch (e) { }
   },
   async removeItem(key: string): Promise<void> {
@@ -130,6 +141,9 @@ const storage = {
     }
     try {
       await SecureStore.deleteItemAsync(key);
+    } catch (e) { }
+    try {
+      await AsyncStorage.removeItem(key);
     } catch (e) { }
   },
 };
@@ -195,11 +209,6 @@ axiosInstance.interceptors.response.use(
   async (error) => {
     if (error.response?.status === 401) {
       console.log('[API] 401 Unauthorized encountered on:', error.config?.url);
-      if (error.config?.url?.includes('/auth/me')) {
-        inMemoryToken = null;
-        delete axiosInstance.defaults.headers.common['Authorization'];
-        await storage.removeItem(TOKEN_KEY);
-      }
     }
     return Promise.reject(error);
   }
@@ -227,7 +236,7 @@ class ApiClient {
     endpoint: string,
     data?: any,
     headers?: any
-  ): Promise<{ success: boolean; data?: T; message?: string }> {
+  ): Promise<{ success: boolean; data?: T; message?: string; status?: number }> {
     try {
       const reqHeaders = { ...(headers || {}) };
       if (data instanceof FormData) {
@@ -240,9 +249,10 @@ class ApiClient {
           success: body.success !== false,
           data: (body.data !== undefined ? body.data : body) as T,
           message: body.message,
+          status: response.status,
         };
       }
-      return { success: true, data: body as T };
+      return { success: true, data: body as T, status: response.status };
     } catch (err: any) {
       console.warn(`[API] Error on ${endpoint}:`, err.message);
       let message = err.response?.data?.message || err.message || 'Network request failed';
@@ -252,6 +262,7 @@ class ApiClient {
       return {
         success: false,
         message,
+        status: err.response?.status,
       };
     }
   }
@@ -282,7 +293,7 @@ class ApiClient {
   }
 
   async getMe() {
-    return this.request<{ user: any }>('get', '/auth/me');
+    return this.request<{ user: any; token?: string }>('get', '/auth/me');
   }
 
   // --- User & Profile Endpoints ---
