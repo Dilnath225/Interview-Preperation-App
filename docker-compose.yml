@@ -3,25 +3,23 @@ version: '3.8'
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: ai_mentor_postgres
     restart: always
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
-      POSTGRES_DB: ai_mentor_db
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in the active environment file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the active environment file}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in the active environment file}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 5
 
   chromadb:
-    image: chromadb/chroma:latest
-    container_name: ai_mentor_chromadb
+    image: chromadb/chroma:0.5.23
     restart: always
     ports:
       - "8100:8000"
@@ -40,7 +38,6 @@ services:
     build:
       context: ./ML-model
       dockerfile: Dockerfile
-    container_name: ai_mentor_ml
     restart: always
     ports:
       - "8001:8001"
@@ -57,28 +54,55 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: ai_mentor_backend
     restart: always
     ports:
       - "5000:5000"
     environment:
       - PORT=5000
-      - NODE_ENV=production
-      - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/ai_mentor_db?schema=public
+      - NODE_ENV=${NODE_ENV:?Set NODE_ENV in the active environment file}
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL in the active environment file}
+      - DIRECT_URL=${DIRECT_URL:?Set DIRECT_URL in the active environment file}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in the active environment file}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:?Set JWT_EXPIRES_IN in the active environment file}
+      - CLIENT_URL=${CLIENT_URL:?Set CLIENT_URL in the active environment file}
+      - SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL:?Set SUPER_ADMIN_EMAIL in the active environment file}
+      - UPLOADS_DIR=/app/uploads
       - ML_SERVICE_URL=http://ml-model:8001
-      - CLIENT_URL=http://localhost:8080
-      - SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL:-sunerarathnayaka@gmail.com}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
     depends_on:
+      migrator:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       ml-model:
         condition: service_started
+    volumes:
+      - uploads_data:/app/uploads
+
+  migrator:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["npm", "run", "db:migrate"]
+    environment:
+      - NODE_ENV=${NODE_ENV:?Set NODE_ENV in the active environment file}
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL in the active environment file}
+      - DIRECT_URL=${DIRECT_URL:?Set DIRECT_URL in the active environment file}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: ai_mentor_frontend
     restart: always
     ports:
       - "8080:80"
@@ -89,7 +113,6 @@ services:
     build:
       context: ./admin-portal
       dockerfile: Dockerfile
-    container_name: ai_mentor_admin
     restart: always
     ports:
       - "5173:80"
@@ -101,3 +124,4 @@ services:
 volumes:
   postgres_data:
   chroma_data:
+  uploads_data:

@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs';
 import { prisma } from '../config/prisma';
 import { EmailService } from './email.service';
 import { ApiError } from '../utils/apiError';
+import { ENV } from '../config/env';
 
 export interface GenerateCertOptions {
   userId?: string;
@@ -57,7 +58,7 @@ export class CertificateService {
   }
 
   private static get uploadDir(): string {
-    const dir = resolveBasePath('uploads', 'certificates');
+    const dir = path.resolve(process.cwd(), ENV.UPLOADS_DIR, 'certificates');
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }

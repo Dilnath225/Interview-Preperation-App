@@ -2,7 +2,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ai-mentor-frontend
-  namespace: default
   labels:
     app: ai-mentor-frontend
 spec:
@@ -17,7 +16,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/your-username/ai-mentor-frontend:latest
+          image: ghcr.io/your-org/ai-mentor-frontend:SET_IMMUTABLE_TAG
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
@@ -45,7 +44,6 @@ apiVersion: v1
 kind: Service
 metadata:
   name: ai-mentor-frontend
-  namespace: default
 spec:
   type: ClusterIP
   ports:

@@ -17,6 +17,7 @@ import telemetryRoutes from './routes/telemetry.routes';
 
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import { ENV } from './config/env';
 
 const app: Application = express();
 
@@ -54,7 +55,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Static uploads directory
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+app.use('/uploads', express.static(path.resolve(process.cwd(), ENV.UPLOADS_DIR)));
 
 // Health check endpoint
 app.get('/api/health', (req: Request, res: Response) => {

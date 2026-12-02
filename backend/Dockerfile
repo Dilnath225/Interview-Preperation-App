@@ -9,7 +9,7 @@ WORKDIR /app
 COPY package*.json ./
 COPY prisma ./prisma/
 
-RUN npm install
+RUN npm ci
 RUN npx prisma generate
 
 COPY tsconfig.json ./
@@ -47,7 +47,7 @@ RUN pip3 install --no-cache-dir --break-system-packages python-docx openpyxl
 COPY package*.json ./
 COPY prisma ./prisma/
 
-RUN npm install --only=production
+RUN npm ci --omit=dev
 RUN npx prisma generate
 
 # Copy compiled JavaScript files from builder

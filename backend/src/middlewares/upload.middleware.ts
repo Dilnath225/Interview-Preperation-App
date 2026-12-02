@@ -2,8 +2,9 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { ApiError } from '../utils/apiError';
+import { ENV } from '../config/env';
 
-const uploadDir = path.join(process.cwd(), 'uploads');
+const uploadDir = path.resolve(process.cwd(), ENV.UPLOADS_DIR);
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }

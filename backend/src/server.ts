@@ -2,11 +2,9 @@ import http from 'http';
 import app from './app';
 import { ENV } from './config/env';
 import { prisma } from './config/prisma';
-import { CodingService } from './services/coding.service';
-import { AuthService } from './services/auth.service';
 import { initTelemetrySocket } from './sockets';
 
-const PORT = parseInt(ENV.PORT, 10) || 5000;
+const PORT = ENV.PORT;
 
 async function startServer() {
   try {
@@ -14,18 +12,13 @@ async function startServer() {
     await prisma.$connect();
     console.log('✅ Connected to PostgreSQL database via Prisma ORM.');
 
-    // 2. Seed initial data
-    await AuthService.seedDemoUser();
-    await CodingService.seedInitialChallenges();
-    console.log('✅ Initial coding challenges bank verified.');
-
-    // 3. Create HTTP server from Express app
+    // 2. Create HTTP server from Express app
     const httpServer = http.createServer(app);
 
-    // 4. Attach Socket.io Telemetry Layer
+    // 3. Attach Socket.io Telemetry Layer
     initTelemetrySocket(httpServer);
 
-    // 5. Start listening
+    // 4. Start listening
     httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 AI Mentor Backend running on http://0.0.0.0:${PORT}`);
       console.log(`📡 Health Check: http://0.0.0.0:${PORT}/api/health`);

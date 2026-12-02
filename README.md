@@ -99,26 +99,28 @@ graph TD
 cd backend
 
 # Install dependencies
-npm install
+npm ci
 
-# Push Prisma Schema to Database
-npm run prisma:push
+# Configure required values in backend/.env and generate the Prisma client
+npm run prisma:generate
 
 # Start development server
 npm run dev
 ```
 *Backend runs at: `http://localhost:5000`*
 
-#### Backend Environment Variables (`backend/.env`):
+Only copy `backend/.env.example` when `backend/.env` does not already exist. If it exists, preserve it and review/update it manually. For development, configure both database URLs to a local or disposable database. Do not run `npm run db:migrate` against an existing Supabase database until its schema has been compared with the baseline and a verified backup exists; follow the baseline adoption steps in the runbook. Required variables include:
 ```env
 PORT=5000
 NODE_ENV=development
 CLIENT_URL=http://localhost:8081
-JWT_SECRET=your_jwt_secret_key
+JWT_SECRET=replace-this-with-a-random-secret-at-least-32-characters
+JWT_EXPIRES_IN=7d
 DATABASE_URL="your_postgresql_supabase_connection_string"
-DIRECT_URL="your_direct_session_url"
-GEMINI_API_KEY=your_gemini_api_key
+DIRECT_URL="your_supabase_direct_or_session_pooler_url"
 ML_SERVICE_URL=http://127.0.0.1:8001
+UPLOADS_DIR=./uploads
+SUPER_ADMIN_EMAIL=admin@example.test
 ```
 
 ---
@@ -157,8 +159,8 @@ CHROMA_PORT=8100
 ```bash
 cd frontend
 
-# Install dependencies
-npm install --legacy-peer-deps
+# Install locked dependencies
+npm ci --legacy-peer-deps
 
 # Start Metro Bundler
 npx expo start -c
@@ -172,8 +174,12 @@ npx expo start -c
 To run the entire ecosystem (Postgres, ChromaDB, ML Model, Backend, Frontend) concurrently:
 
 ```bash
+Copy-Item .env.example .env
+# Replace the local-only placeholders before starting.
 docker compose up --build -d
 ```
+
+Compose refuses to start without environment-specific database credentials and a JWT secret. For Supabase setup, database baseline adoption, deployment order, backups, and sanitized staging restores, see [the operations reliability runbook](docs/operations-reliability.md).
 
 ---
 

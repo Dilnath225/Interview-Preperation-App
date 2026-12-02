@@ -237,30 +237,4 @@ export class AuthService {
     };
   }
 
-  /**
-   * Seeds demo account for development/testing
-   */
-  static async seedDemoUser() {
-    const existing = await prisma.user.findUnique({
-      where: { email: 'demo@aimentor.com' },
-    });
-
-    if (!existing) {
-      const hashedPassword = await bcrypt.hash('password123', 10);
-      await prisma.user.create({
-        data: {
-          name: 'Shanu Fernando',
-          email: 'demo@aimentor.com',
-          password: hashedPassword,
-          targetRole: 'Full Stack Developer',
-          readinessScore: 84,
-          skills: 'React Native, TypeScript, Node.js, Express, Python, SQL',
-          isVerified: true,
-          bio: 'Passionate full-stack developer preparing for senior engineering roles.',
-          experienceLevel: 'Mid-Level',
-        },
-      });
-      console.log('✅ Demo user seeded (email: demo@aimentor.com / pass: password123)');
-    }
-  }
 }

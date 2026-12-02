@@ -2,7 +2,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ai-mentor-backend
-  namespace: default
   labels:
     app: ai-mentor-backend
 spec:
@@ -17,7 +16,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: ghcr.io/your-username/ai-mentor-backend:latest
+          image: ghcr.io/your-org/ai-mentor-backend:SET_IMMUTABLE_TAG
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
@@ -26,6 +25,9 @@ spec:
                 name: ai-mentor-config
             - secretRef:
                 name: ai-mentor-secrets
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/uploads
           readinessProbe:
             httpGet:
               path: /api/health
@@ -45,12 +47,15 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "500m"
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: ai-mentor-uploads
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: ai-mentor-backend
-  namespace: default
 spec:
   type: ClusterIP
   ports:

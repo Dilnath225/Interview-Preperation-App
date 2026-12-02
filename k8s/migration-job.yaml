@@ -1,0 +1,20 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ai-mentor-db-migrate
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: ghcr.io/your-org/ai-mentor-backend:SET_IMMUTABLE_TAG
+          imagePullPolicy: IfNotPresent
+          command: ["npm", "run", "db:migrate"]
+          envFrom:
+            - configMapRef:
+                name: ai-mentor-config
+            - secretRef:
+                name: ai-mentor-secrets

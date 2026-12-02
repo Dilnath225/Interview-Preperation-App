@@ -29,11 +29,6 @@ export class CodingService {
    * Retrieves all coding challenges (seeds initial bank if empty)
    */
   static async getChallenges(category?: string, difficulty?: string) {
-    const count = await prisma.codingChallenge.count();
-    if (count < 18) {
-      await this.seedInitialChallenges();
-    }
-
     return (prisma.codingChallenge as any).findMany({
       where: {
         ...(category && { category }),
@@ -356,11 +351,6 @@ export class CodingService {
     userId: string,
     options: AssessmentOptions = {}
   ) {
-    const totalCount = await prisma.codingChallenge.count();
-    if (totalCount < 18) {
-      await this.seedInitialChallenges();
-    }
-
     const count = options.count || 5;
     const targetRole = options.role || 'Software Engineer';
     const targetLevel = options.level || 'Junior';
