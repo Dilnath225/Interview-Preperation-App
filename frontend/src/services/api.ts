@@ -4,35 +4,15 @@ import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// =========================================================
-// Backend API Endpoint Configuration
-// Google Cloud Run Production URL & Local Development Fallback
-// =========================================================
+// Set EXPO_PUBLIC_API_URL per environment, including the /api suffix if desired.
 export const CLOUD_RUN_API_URL = 'https://ai-mentor-backend-121422847816.asia-south1.run.app/api';
-const USE_CLOUD_BACKEND = true; // Set to true to use live Google Cloud Run backend
-const CURRENT_LAN_IP = '192.168.1.11';
 
-const getBaseUrl = (): string => {
-  if (USE_CLOUD_BACKEND) {
-    return CLOUD_RUN_API_URL;
-  }
+const normalizeApiUrl = (value: string) => {
+  const trimmed = value.trim().replace(/\/+$/, '');
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+};
 
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.location?.hostname) {
-      const host = window.location.hostname;
-      if (host === 'localhost' || host === '127.0.0.1') {
-        return 'http://localhost:5000/api';
-      }
-      return `http://${host}:5000/api`;
-    }
-    return `http://${CURRENT_LAN_IP}:5000/api`;
-  }
-
-  // If CURRENT_LAN_IP is set, use it directly so Windows WSL internal virtual IP doesn't hijack it
-  if (CURRENT_LAN_IP && CURRENT_LAN_IP.trim() !== '') {
-    return `http://${CURRENT_LAN_IP}:5000/api`;
-  }
-
+const getExpoHost = (): string | null => {
   const candidates = [
     Constants.expoConfig?.hostUri,
     (Constants as any).expoGoConfig?.debuggerHost,
@@ -43,19 +23,41 @@ const getBaseUrl = (): string => {
   ];
 
   for (const candidate of candidates) {
-    if (typeof candidate === 'string') {
-      const match = candidate.match(/(?:exp:\/\/|https?:\/\/)?([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/);
-      if (match && match[1] && match[1] !== '127.0.0.1') {
-        // Skip WSL internal virtual adapters (172.30.x, 172.28.x, 172.29.x)
-        if (!match[1].startsWith('172.30.') && !match[1].startsWith('172.28.') && !match[1].startsWith('172.29.')) {
-          return `http://${match[1]}:5000/api`;
-        }
-      }
+    if (typeof candidate !== 'string') continue;
+
+    try {
+      const url = new URL(candidate.includes('://') ? candidate : `http://${candidate}`);
+      const isIpv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(url.hostname);
+      if (url.hostname === 'localhost' || isIpv4) return url.hostname;
+    } catch {
+      continue;
     }
   }
 
-  // Fallback to active local network IP
-  return `http://${CURRENT_LAN_IP}:5000/api`;
+  return null;
+};
+
+const getBaseUrl = (): string => {
+  const configuredUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (configuredUrl?.trim()) return normalizeApiUrl(configuredUrl);
+
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location?.hostname) {
+      const host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1') {
+        return 'http://localhost:5000/api';
+      }
+      return CLOUD_RUN_API_URL;
+    }
+    return CLOUD_RUN_API_URL;
+  }
+
+  if (__DEV__) {
+    const expoHost = getExpoHost();
+    if (expoHost) return `http://${expoHost}:5000/api`;
+  }
+
+  return CLOUD_RUN_API_URL;
 };
 
 export const API_BASE_URL = getBaseUrl();
@@ -235,14 +237,21 @@ class ApiClient {
     method: 'get' | 'post' | 'put' | 'delete',
     endpoint: string,
     data?: any,
-    headers?: any
+    options?: { headers?: Record<string, string>; params?: Record<string, unknown>; timeout?: number }
   ): Promise<{ success: boolean; data?: T; message?: string; status?: number }> {
     try {
-      const reqHeaders = { ...(headers || {}) };
+      const reqHeaders = { ...(options?.headers || {}) };
       if (data instanceof FormData) {
         delete reqHeaders['Content-Type'];
       }
-      const response = await axiosInstance({ method, url: endpoint, data, headers: reqHeaders });
+      const response = await axiosInstance({
+        method,
+        url: endpoint,
+        data,
+        headers: reqHeaders,
+        params: options?.params,
+        timeout: options?.timeout,
+      });
       const body = response.data;
       if (body && typeof body === 'object' && 'success' in body) {
         return {
@@ -655,7 +664,7 @@ class ApiClient {
     location?: string;
     description?: string;
   }) {
-    const res = await this.request<any>('post', '/company/auth/register', data);
+    const res = await this.request<any>('post', '/company/auth/register', data, { timeout: 15000 });
     if (res.data?.token) {
       await this.setCompanyToken(res.data.token);
     }
@@ -663,7 +672,7 @@ class ApiClient {
   }
 
   async companyLogin(email: string, password: string) {
-    const res = await this.request<any>('post', '/company/auth/login', { email, password });
+    const res = await this.request<any>('post', '/company/auth/login', { email, password }, { timeout: 15000 });
     if (res.data?.token) {
       await this.setCompanyToken(res.data.token);
     }
@@ -671,7 +680,7 @@ class ApiClient {
   }
 
   async getCompanyProfile() {
-    return this.request<any>('get', '/company/profile');
+    return this.request<any>('get', '/company/profile', undefined, { timeout: 15000 });
   }
 
   async updateCompanyProfile(data: {
@@ -683,7 +692,7 @@ class ApiClient {
     location?: string;
     logoUrl?: string;
   }) {
-    return this.request<any>('put', '/company/profile', data);
+    return this.request<any>('put', '/company/profile', data, { timeout: 15000 });
   }
 
   async uploadCompanyLogo(fileOrAsset: any) {
@@ -713,37 +722,29 @@ class ApiClient {
         type: mimeType,
       } as any);
     }
-    return this.request<{ logoUrl: string; company?: any }>('post', '/company/logo', formData);
-  }
-
-  async updatecompanyProfile(data: any) {
-    return this.request<any>('put', '/company/profile', data);
+    return this.request<{ logoUrl: string; company?: any }>('post', '/company/logo', formData, { timeout: 15000 });
   }
 
   // --- Recruiter Talent Pool & Verification ---
   async getTalentPool(filters?: { targetRole?: string; minScore?: number; experienceLevel?: string }) {
-    return this.request<any>('get', '/company/talent', undefined, { params: filters });
+    return this.request<any>('get', '/company/talent', undefined, { params: filters, timeout: 15000 });
   }
 
   async getCandidateProfile(userId: string) {
-    return this.request<any>('get', `/company/talent/${userId}`);
+    return this.request<any>('get', `/company/talent/${userId}`, undefined, { timeout: 15000 });
   }
 
   async verifyCandidateCredential(credentialId: string) {
-    return this.request<any>('get', `/company/verify/${credentialId}`);
-  }
-
-  async seedCompanyDemoWorkspace() {
-    return this.request<any>('post', '/company/seed-demo');
+    return this.request<any>('get', `/company/verify/${credentialId}`, undefined, { timeout: 15000 });
   }
 
   // --- Company Job Management ---
   async getCompanyJobs() {
-    return this.request<any>('get', '/company/jobs');
+    return this.request<any>('get', '/company/jobs', undefined, { timeout: 15000 });
   }
 
   async getCompanyJobStats() {
-    return this.request<any>('get', '/company/jobs/stats');
+    return this.request<any>('get', '/company/jobs/stats', undefined, { timeout: 15000 });
   }
 
   async createCompanyJob(jobData: {
@@ -756,23 +757,37 @@ class ApiClient {
     type?: string;
     experience?: string;
   }) {
-    return this.request<any>('post', '/company/jobs', jobData);
+    return this.request<any>('post', '/company/jobs', jobData, { timeout: 15000 });
+  }
+
+  async updateCompanyJob(jobId: string, jobData: {
+    title?: string;
+    description?: string;
+    targetRole?: string;
+    location?: string;
+    salaryRange?: string;
+    requirements?: string;
+    type?: string;
+    experience?: string;
+    status?: string;
+  }) {
+    return this.request<any>('put', `/company/jobs/${jobId}`, jobData, { timeout: 15000 });
   }
 
   async deleteCompanyJob(jobId: string) {
-    return this.request<any>('delete', `/company/jobs/${jobId}`);
+    return this.request<any>('delete', `/company/jobs/${jobId}`, undefined, { timeout: 15000 });
   }
 
   async getJobApplications(jobId: string) {
-    return this.request<any>('get', `/company/jobs/${jobId}/applications`);
+    return this.request<any>('get', `/company/jobs/${jobId}/applications`, undefined, { timeout: 15000 });
   }
 
   async getAllCompanyApplications() {
-    return this.request<any>('get', '/company/applications');
+    return this.request<any>('get', '/company/applications', undefined, { timeout: 15000 });
   }
 
   async updateApplicationStatus(applicationId: string, status: string) {
-    return this.request<any>('put', `/company/applications/${applicationId}/status`, { status });
+    return this.request<any>('put', `/company/applications/${applicationId}/status`, { status }, { timeout: 15000 });
   }
 
   // --- Public Jobs & Candidate Applications ---

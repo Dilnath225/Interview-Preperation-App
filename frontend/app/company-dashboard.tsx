@@ -46,6 +46,8 @@ export default function CompanyDashboardScreen() {
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('jobs');
   const [loading, setLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [dashboardWarning, setDashboardWarning] = useState<string | null>(null);
   const [company, setCompany] = useState<any>(null);
 
   // Data states
@@ -54,12 +56,9 @@ export default function CompanyDashboardScreen() {
   const [talentPool, setTalentPool] = useState<any[]>([]);
   const [stats, setStats] = useState<any>({ totalJobs: 0, activeJobs: 0 });
 
-  // Demo Seeding State
-  const [seedingDemo, setSeedingDemo] = useState(false);
-
   // Application Filters & Search
   const [appSearchQuery, setAppSearchQuery] = useState('');
-  const [appStatusFilter, setAppStatusFilter] = useState<'ALL' | 'PENDING' | 'REVIEWING' | 'SHORTLISTED' | 'INTERVIEWING' | 'REJECTED'>('ALL');
+  const [appStatusFilter, setAppStatusFilter] = useState<'ALL' | 'PENDING' | 'REVIEWING' | 'SHORTLISTED' | 'INTERVIEWING' | 'ACCEPTED' | 'REJECTED'>('ALL');
 
   // Talent Pool Filters & Search
   const [talentSearchQuery, setTalentSearchQuery] = useState('');
@@ -86,6 +85,7 @@ export default function CompanyDashboardScreen() {
   // Post Job Modal State
   const [postJobModalVisible, setPostJobModalVisible] = useState(false);
   const [submittingJob, setSubmittingJob] = useState(false);
+  const [editingJobId, setEditingJobId] = useState<string | null>(null);
   const [jobTitle, setJobTitle] = useState('');
   const [targetRole, setTargetRole] = useState('Senior Full Stack & AI Solutions Engineer');
   const [jobLocation, setJobLocation] = useState('Hybrid / Colombo & Remote');
@@ -140,13 +140,6 @@ export default function CompanyDashboardScreen() {
     },
   ];
 
-  // Demo Verified Credentials for Instant 1-Tap Verification
-  const DEMO_CREDENTIALS = [
-    { id: 'AIM-CERT-2026-545792', name: 'Dilnath Rathnayaka', role: 'Full Stack AI' },
-    { id: 'AIM-CERT-2026-731074', name: 'Shanu Fernando', role: 'Mobile Architect' },
-    { id: 'AIM-CERT-2026-274227', name: 'Nilmini Sureka', role: 'DevOps Cloud SRE' },
-  ];
-
   // Hardware Back Button Interceptor - Prevents accidental sign-out
   useEffect(() => {
     const onBackPress = () => {
@@ -193,6 +186,8 @@ export default function CompanyDashboardScreen() {
 
   const loadDashboardData = async () => {
     setLoading(true);
+    setDashboardError(null);
+    setDashboardWarning(null);
     try {
       const [profileRes, jobsRes, appsRes, talentRes] = await Promise.all([
         api.getCompanyProfile().catch(() => null),
@@ -203,75 +198,34 @@ export default function CompanyDashboardScreen() {
 
       if (!profileRes?.success) {
         if (profileRes?.status === 401) {
-          // Token missing or invalid
+          await api.clearCompanyToken();
           router.replace('/company-auth');
           return;
         }
-        Alert.alert('Connection Issue', 'Could not refresh recruiter workspace right now. Please try again.');
+        setDashboardError(profileRes?.message || `Could not connect to ${API_BASE_URL}. Check the API URL and backend status.`);
         return;
       }
 
       setCompany(profileRes.data?.company || profileRes.data);
-      const initialJobs = jobsRes?.data?.jobs || [];
-      const initialApps = appsRes?.data?.applications || [];
-      const initialTalent = talentRes?.data?.candidates || [];
+      setJobs(jobsRes?.success ? jobsRes.data?.jobs || [] : []);
+      setApplications(appsRes?.success ? appsRes.data?.applications || [] : []);
+      setTalentPool(talentRes?.success ? talentRes.data?.candidates || [] : []);
 
-      // Auto-seed enterprise demo workspace if brand new/empty so user is never greeted with a blank screen
-      if (initialJobs.length === 0 && initialApps.length === 0) {
-        try {
-          await api.seedCompanyDemoWorkspace();
-          const [seededJobs, seededApps] = await Promise.all([
-            api.getCompanyJobs().catch(() => null),
-            api.getAllCompanyApplications().catch(() => null),
-          ]);
-          setJobs(seededJobs?.data?.jobs || []);
-          setApplications(seededApps?.data?.applications || []);
-        } catch {
-          setJobs(initialJobs);
-          setApplications(initialApps);
-        }
-      } else {
-        setJobs(initialJobs);
-        setApplications(initialApps);
+      const failedRequests = [jobsRes, appsRes, talentRes].filter((result) => !result?.success);
+      if (failedRequests.length > 0) {
+        setDashboardWarning(failedRequests[0]?.message || 'Some recruiter data could not be loaded. Retry to refresh it.');
       }
-      setTalentPool(initialTalent);
     } catch (err: any) {
-      console.warn('Dashboard load error:', err.message);
+      const message = err.message || 'Recruiter workspace could not be loaded.';
+      console.warn('Dashboard load error:', message);
+      setDashboardError(message);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSeedDemoWorkspace = async () => {
-    setSeedingDemo(true);
-    try {
-      const res = await api.seedCompanyDemoWorkspace();
-      if (res?.success) {
-        const [freshJobs, freshApps, freshTalent] = await Promise.all([
-          api.getCompanyJobs().catch(() => null),
-          api.getAllCompanyApplications().catch(() => null),
-          api.getTalentPool().catch(() => null),
-        ]);
-        setJobs(freshJobs?.data?.jobs || []);
-        setApplications(freshApps?.data?.applications || []);
-        if (freshTalent?.data?.candidates) {
-          setTalentPool(freshTalent.data.candidates);
-        }
-        Alert.alert(
-          'Workspace Seeded Successfully',
-          'Enterprise job openings and verified candidate applications have been loaded into your workspace.'
-        );
-      } else {
-        Alert.alert('Notice', res?.message || 'Could not seed workspace.');
-      }
-    } catch (err: any) {
-      Alert.alert('Demo Error', err.response?.data?.message || err.message || 'Failed to populate demo workspace.');
-    } finally {
-      setSeedingDemo(false);
-    }
-  };
-
   const handleApplyJobTemplate = (tmpl: (typeof JOB_TEMPLATES)[0]) => {
+    setEditingJobId(null);
     setJobTitle(tmpl.title);
     setTargetRole(tmpl.targetRole);
     setJobLocation(tmpl.location);
@@ -280,6 +234,36 @@ export default function CompanyDashboardScreen() {
     setExperienceLevel(tmpl.experience);
     setJobRequirements(tmpl.requirements);
     setJobDesc(tmpl.description);
+    setPostJobModalVisible(true);
+  };
+
+  const openJobEditor = (job?: any) => {
+    setEditingJobId(job?.id || null);
+    if (job) {
+      let requirements = job.requirements || '';
+      try {
+        const parsed = JSON.parse(requirements);
+        if (Array.isArray(parsed)) requirements = parsed.join(', ');
+      } catch {}
+
+      setJobTitle(job.title || '');
+      setTargetRole(job.targetRole || '');
+      setJobLocation(job.location || '');
+      setSalaryRange(job.salaryRange || '');
+      setJobType(job.type || 'FULL_TIME');
+      setExperienceLevel(job.experience || 'Junior');
+      setJobDesc(job.description || '');
+      setJobRequirements(requirements);
+    } else {
+      setJobTitle('');
+      setTargetRole('');
+      setJobLocation('');
+      setSalaryRange('');
+      setJobType('FULL_TIME');
+      setExperienceLevel('Junior');
+      setJobDesc('');
+      setJobRequirements('');
+    }
     setPostJobModalVisible(true);
   };
 
@@ -343,6 +327,8 @@ export default function CompanyDashboardScreen() {
         setCompany(res.data.company);
         Alert.alert('Success', 'Company profile details updated successfully!');
         setEditProfileModalVisible(false);
+      } else {
+        Alert.alert('Update Failed', res.message || 'Unable to save profile.');
       }
     } catch (err: any) {
       Alert.alert('Update Failed', err.response?.data?.message || err.message || 'Unable to save profile.');
@@ -472,7 +458,7 @@ export default function CompanyDashboardScreen() {
     setSubmittingJob(true);
     try {
       const reqList = jobRequirements.split(',').map((s) => s.trim()).filter(Boolean);
-      const res = await api.createCompanyJob({
+      const jobData = {
         title: jobTitle.trim(),
         description: jobDesc.trim(),
         targetRole: targetRole.trim(),
@@ -481,17 +467,22 @@ export default function CompanyDashboardScreen() {
         type: jobType,
         experience: experienceLevel,
         requirements: JSON.stringify(reqList),
-      });
+      };
+      const isEditing = Boolean(editingJobId);
+      const res = isEditing
+        ? await api.updateCompanyJob(editingJobId!, jobData)
+        : await api.createCompanyJob(jobData);
 
-      if (res.success) {
-        Alert.alert('Success', 'Job posting created and published live to candidates!');
-        setPostJobModalVisible(false);
-        setJobTitle('');
-        setJobDesc('');
-        // Reload jobs
-        const updated = await api.getCompanyJobs();
-        setJobs(updated?.data?.jobs || []);
+      if (!res.success) {
+        Alert.alert(isEditing ? 'Update Failed' : 'Create Failed', res.message || 'Unable to save this job.');
+        return;
       }
+
+      const updated = await api.getCompanyJobs();
+      if (updated.success) setJobs(updated.data?.jobs || []);
+      setPostJobModalVisible(false);
+      setEditingJobId(null);
+      Alert.alert('Saved', isEditing ? 'Job posting updated.' : 'Job posting created.');
     } catch (err: any) {
       Alert.alert('Error', err.response?.data?.message || err.message || 'Failed to post job.');
     } finally {
@@ -502,9 +493,13 @@ export default function CompanyDashboardScreen() {
   const handleDeleteJob = async (jobId: string) => {
     const doClose = async () => {
       try {
-        await api.deleteCompanyJob(jobId);
+        const result = await api.deleteCompanyJob(jobId);
+        if (!result.success) {
+          Alert.alert('Unable to close job', result.message || 'Please try again.');
+          return;
+        }
         const updated = await api.getCompanyJobs();
-        setJobs(updated?.data?.jobs || []);
+        if (updated.success) setJobs(updated.data?.jobs || []);
         Alert.alert('Job Closed', 'Job opening has been closed successfully.');
       } catch (e: any) {
         Alert.alert('Error', e.message || 'Failed to close job.');
@@ -532,7 +527,11 @@ export default function CompanyDashboardScreen() {
 
   const handleUpdateAppStatus = async (appId: string, status: string) => {
     try {
-      await api.updateApplicationStatus(appId, status);
+      const result = await api.updateApplicationStatus(appId, status);
+      if (!result.success) {
+        Alert.alert('Update Failed', result.message || 'Could not update status.');
+        return;
+      }
       // Immediately reflect status in local state
       setApplications((prev) =>
         prev.map((app) => (app.id === appId ? { ...app, status } : app))
@@ -678,6 +677,25 @@ export default function CompanyDashboardScreen() {
     );
   }
 
+  if (dashboardError && !company) {
+    return (
+      <SafeAreaView style={[styles.container, styles.center]}>
+        <View style={[styles.emptyCard, { maxWidth: 520, marginHorizontal: Spacing.md }]}>
+          <Ionicons name="cloud-offline-outline" size={42} color="#F59E0B" />
+          <Text style={styles.emptyTitle}>Recruiter workspace unavailable</Text>
+          <Text style={styles.emptySubtitle}>{dashboardError}</Text>
+          <TouchableOpacity style={styles.emptyBtn} onPress={loadDashboardData} activeOpacity={0.8}>
+            <Ionicons name="refresh" size={15} color="#070C12" />
+            <Text style={styles.emptyBtnText}>Retry connection</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={{ marginTop: 14, padding: 8 }} onPress={() => router.replace('/company-auth')}>
+            <Text style={{ color: '#94A3B8', fontSize: 13 }}>Return to sign in</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <ResponsiveContainer>
@@ -799,24 +817,20 @@ export default function CompanyDashboardScreen() {
 
           <View style={styles.topBarActions}>
             <TouchableOpacity
-              style={styles.demoWorkspaceBtn}
-              onPress={handleSeedDemoWorkspace}
-              disabled={seedingDemo}
-              activeOpacity={0.8}
+              style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: '#1E293B' }}
+              onPress={loadDashboardData}
+              disabled={loading}
+              accessibilityLabel="Refresh recruiter data"
             >
-              {seedingDemo ? (
-                <ActivityIndicator size="small" color="#00F5D4" />
+              {loading ? (
+                <ActivityIndicator size="small" color="#38BDF8" />
               ) : (
-                <>
-                  <Ionicons name="sparkles" size={13} color="#00F5D4" />
-                  <Text style={styles.demoWorkspaceBtnText}>Demo Data</Text>
-                </>
+                <Ionicons name="refresh-outline" size={17} color="#CBD5E1" />
               )}
             </TouchableOpacity>
-
             <TouchableOpacity
               style={styles.postJobBtn}
-              onPress={() => setPostJobModalVisible(true)}
+              onPress={() => openJobEditor()}
               activeOpacity={0.8}
             >
               <Ionicons name="add" size={16} color="#070C12" />
@@ -916,6 +930,15 @@ export default function CompanyDashboardScreen() {
 
         <AnimatedEntrance delay={80} direction="up" style={{ flex: 1 }}>
 
+        {dashboardWarning && (
+          <View style={{ margin: Spacing.md, padding: 12, borderRadius: 8, backgroundColor: '#332A13', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <Text style={{ color: '#FCD34D', flex: 1, fontSize: 13 }}>{dashboardWarning}</Text>
+            <TouchableOpacity onPress={loadDashboardData} accessibilityLabel="Retry loading recruiter data">
+              <Ionicons name="refresh" size={18} color="#FCD34D" />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Tab 1: Posted Jobs */}
         {activeTab === 'jobs' && (
           <ScrollView contentContainerStyle={styles.tabContent} showsVerticalScrollIndicator={false}>
@@ -960,7 +983,7 @@ export default function CompanyDashboardScreen() {
                 <Text style={styles.sectionTitle}>Active Job Openings ({jobs.length})</Text>
                 <TouchableOpacity
                   style={styles.miniPostBtn}
-                  onPress={() => setPostJobModalVisible(true)}
+                  onPress={() => openJobEditor()}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="add" size={14} color="#070C12" />
@@ -977,32 +1000,16 @@ export default function CompanyDashboardScreen() {
                 <Ionicons name="briefcase-outline" size={44} color="#64748B" />
                 <Text style={styles.emptyTitle}>No Job Postings Yet</Text>
                 <Text style={styles.emptySubtitle}>
-                  Post your first engineering opening or initialize the enterprise demo workspace to test applicant telemetry.
+                  Create a job posting to start receiving candidates in your recruiter workspace.
                 </Text>
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-                  <TouchableOpacity
-                    style={styles.emptyDemoBtn}
-                    onPress={handleSeedDemoWorkspace}
-                    disabled={seedingDemo}
-                    activeOpacity={0.8}
-                  >
-                    {seedingDemo ? (
-                      <ActivityIndicator size="small" color="#070C12" />
-                    ) : (
-                      <>
-                        <Ionicons name="sparkles" size={14} color="#070C12" />
-                        <Text style={styles.emptyDemoBtnText}>⚡ Seed Demo Workspace</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.emptyBtn}
-                    onPress={() => setPostJobModalVisible(true)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.emptyBtnText}>+ Custom Job</Text>
-                  </TouchableOpacity>
-                </View>
+                <TouchableOpacity
+                  style={[styles.emptyBtn, { marginTop: 16 }]}
+                  onPress={() => openJobEditor()}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="add" size={15} color="#070C12" />
+                  <Text style={styles.emptyBtnText}>Create job</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               jobs.map((job) => (
@@ -1092,7 +1099,7 @@ export default function CompanyDashboardScreen() {
 
               {/* Status Filter Pills */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterPillsScroll}>
-                {(['ALL', 'SHORTLISTED', 'REVIEWING', 'INTERVIEWING', 'REJECTED'] as const).map((st) => (
+                {(['ALL', 'PENDING', 'REVIEWING', 'SHORTLISTED', 'INTERVIEWING', 'ACCEPTED', 'REJECTED'] as const).map((st) => (
                   <TouchableOpacity
                     key={st}
                     style={[styles.filterPill, appStatusFilter === st && styles.filterPillActive]}
@@ -1114,26 +1121,9 @@ export default function CompanyDashboardScreen() {
                 </Text>
                 <Text style={styles.emptySubtitle}>
                   {applications.length === 0
-                    ? 'When candidates apply from Target Companies, their verified credentials appear here. You can also populate demo applications to test reviewing.'
+                    ? 'Applications appear here when candidates apply to one of your active jobs.'
                     : 'Try clearing your search query or switching the status filter.'}
                 </Text>
-                {applications.length === 0 && (
-                  <TouchableOpacity
-                    style={styles.emptyDemoBtn}
-                    onPress={handleSeedDemoWorkspace}
-                    disabled={seedingDemo}
-                    activeOpacity={0.8}
-                  >
-                    {seedingDemo ? (
-                      <ActivityIndicator size="small" color="#070C12" />
-                    ) : (
-                      <>
-                        <Ionicons name="sparkles" size={14} color="#070C12" />
-                        <Text style={styles.emptyDemoBtnText}>⚡ Populate Demo Applications</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                )}
               </View>
             ) : (
               filteredApplications.map((app) => {
@@ -1342,27 +1332,6 @@ export default function CompanyDashboardScreen() {
               <Text style={styles.sectionSubtitle}>
                 Validate an applicant's official AI Mentor Credential ID on the cryptographic ledger
               </Text>
-            </View>
-
-            {/* Quick Test Demo Chips */}
-            <View style={styles.quickVerifyContainer}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                <Ionicons name="flash" size={14} color="#00F5D4" />
-                <Text style={styles.quickVerifyLabel}>QUICK TEST PRE-VETTED CREDENTIALS:</Text>
-              </View>
-              <View style={styles.quickVerifyChipsRow}>
-                {DEMO_CREDENTIALS.map((cred) => (
-                  <TouchableOpacity
-                    key={cred.id}
-                    style={styles.quickVerifyChip}
-                    onPress={() => runVerifyCredential(cred.id)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="shield-checkmark" size={12} color="#00F5D4" />
-                    <Text style={styles.quickVerifyChipText}>{cred.name} ({cred.role})</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
             </View>
 
             <View style={styles.verifyCard}>
@@ -1576,7 +1545,7 @@ export default function CompanyDashboardScreen() {
             >
               <View style={styles.modalContent}>
                 <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Publish New Tech Opening</Text>
+                  <Text style={styles.modalTitle}>{editingJobId ? 'Edit Job Opening' : 'Create Job Opening'}</Text>
                   <TouchableOpacity onPress={() => setPostJobModalVisible(false)}>
                     <Ionicons name="close" size={24} color="#94A3B8" />
                   </TouchableOpacity>
@@ -1696,7 +1665,7 @@ export default function CompanyDashboardScreen() {
                   {submittingJob ? (
                     <ActivityIndicator color="#070C12" />
                   ) : (
-                    <Text style={styles.modalSubmitBtnText}>Publish Opening to Candidates</Text>
+                    <Text style={styles.modalSubmitBtnText}>{editingJobId ? 'Save job changes' : 'Publish job opening'}</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -1916,9 +1885,20 @@ export default function CompanyDashboardScreen() {
                     >
                       <Text style={styles.modalSubmitBtnText}>View Applicants</Text>
                     </TouchableOpacity>
-
                     <TouchableOpacity
-                      style={[styles.closeJobActionBtn, { flex: 1 }]}
+                      style={[styles.modalSubmitBtn, { flex: 1, marginTop: 0, backgroundColor: '#1E293B' }]}
+                      onPress={() => {
+                        const job = selectedJobDetail;
+                        setSelectedJobDetail(null);
+                        openJobEditor(job);
+                      }}
+                    >
+                      <Text style={[styles.modalSubmitBtnText, { color: '#FFFFFF' }]}>Edit Job</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={{ marginTop: 10 }}>
+                    <TouchableOpacity
+                      style={styles.closeJobActionBtn}
                       onPress={() => {
                         const jId = selectedJobDetail.id;
                         setSelectedJobDetail(null);
