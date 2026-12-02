@@ -113,7 +113,6 @@ Only copy `backend/.env.example` when `backend/.env` does not already exist. If 
 ```env
 PORT=5000
 NODE_ENV=development
-CLIENT_URL=http://localhost:8081
 JWT_SECRET=replace-this-with-a-random-secret-at-least-32-characters
 JWT_EXPIRES_IN=7d
 DATABASE_URL="your_postgresql_supabase_connection_string"

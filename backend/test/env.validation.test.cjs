@@ -5,7 +5,6 @@ const { parseEnvironment } = require('../dist/config/env.validation');
 const validEnvironment = {
   NODE_ENV: 'test',
   PORT: '5000',
-  CLIENT_URL: 'http://localhost:8081',
   DATABASE_URL: 'postgresql://app:password@localhost:5432/app_test',
   DIRECT_URL: 'postgresql://app:password@localhost:5432/app_test',
   JWT_SECRET: 'test-only-secret-that-is-at-least-32-characters',

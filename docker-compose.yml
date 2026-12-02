@@ -64,7 +64,6 @@ services:
       - DIRECT_URL=${DIRECT_URL:?Set DIRECT_URL in the active environment file}
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in the active environment file}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:?Set JWT_EXPIRES_IN in the active environment file}
-      - CLIENT_URL=${CLIENT_URL:?Set CLIENT_URL in the active environment file}
       - SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL:?Set SUPER_ADMIN_EMAIL in the active environment file}
       - UPLOADS_DIR=/app/uploads
       - ML_SERVICE_URL=http://ml-model:8001

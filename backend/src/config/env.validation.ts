@@ -8,7 +8,6 @@ const databaseUrl = z.string().url().refine(
 const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'staging', 'production']),
   PORT: z.coerce.number().int().min(1).max(65535),
-  CLIENT_URL: z.string().url(),
   DATABASE_URL: databaseUrl,
   DIRECT_URL: databaseUrl,
   JWT_SECRET: z.string().min(32).refine(
