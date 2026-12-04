@@ -33,9 +33,25 @@ const environmentSchema = z.object({
 export type Environment = z.infer<typeof environmentSchema>;
 
 export function parseEnvironment(values: NodeJS.ProcessEnv): Environment {
+  const cleanDbUrl = values.DATABASE_URL?.trim();
   const parsed = environmentSchema.safeParse({
     ...values,
-    SMTP_PORT: values.SMTP_PORT ?? '587',
+    NODE_ENV: values.NODE_ENV?.trim() || 'production',
+    PORT: values.PORT?.trim() || '5000',
+    DATABASE_URL: cleanDbUrl,
+    DIRECT_URL: values.DIRECT_URL?.trim() || cleanDbUrl,
+    JWT_SECRET: values.JWT_SECRET?.trim(),
+    JWT_EXPIRES_IN: values.JWT_EXPIRES_IN?.trim() || '3650d',
+    ML_SERVICE_URL: values.ML_SERVICE_URL?.trim() || 'http://localhost:8001',
+    UPLOADS_DIR: values.UPLOADS_DIR?.trim() || './uploads',
+    SUPER_ADMIN_EMAIL: values.SUPER_ADMIN_EMAIL?.trim() || 'sunerarathnayaka@gmail.com',
+    GEMINI_API_KEY: values.GEMINI_API_KEY?.trim() || undefined,
+    OPENAI_API_KEY: values.OPENAI_API_KEY?.trim() || undefined,
+    SMTP_HOST: values.SMTP_HOST?.trim() || undefined,
+    SMTP_PORT: values.SMTP_PORT?.trim() || '587',
+    SMTP_USER: values.SMTP_USER?.trim() || undefined,
+    SMTP_PASS: values.SMTP_PASS?.trim() || undefined,
+    SMTP_FROM: values.SMTP_FROM?.trim() || undefined,
   });
 
   if (!parsed.success) {

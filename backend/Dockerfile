@@ -5,6 +5,11 @@ FROM node:20-slim AS builder
 
 WORKDIR /app
 
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    openssl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install build dependencies
 COPY package*.json ./
 COPY prisma ./prisma/
@@ -26,12 +31,16 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=5000
+ENV UPLOADS_DIR=./uploads
 
 # Install system dependencies:
+# - openssl & ca-certificates for Prisma ORM and outbound TLS
 # - python3 & python3-pip for Certificate Generation pipeline
 # - libreoffice-writer-nogui for headless DOCX to PDF conversion on Linux
 # - fonts-dejavu & fonts-liberation for pristine font rendering
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    openssl \
+    ca-certificates \
     python3 \
     python3-pip \
     libreoffice-writer-nogui \
