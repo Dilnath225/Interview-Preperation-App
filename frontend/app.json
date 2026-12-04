@@ -11,10 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.aimentor.app",
       "infoPlist": {
-        "UIBackgroundModes": ["location", "fetch"],
-        "NSLocationWhenInUseUsageDescription": "AI Mentor needs location access to provide regional career context and live telemetry.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "AI Mentor requires continuous 24/7 background location access for operations telemetry.",
-        "NSLocationAlwaysUsageDescription": "AI Mentor requires continuous 24/7 background location access for operations telemetry."
+        "NSLocationWhenInUseUsageDescription": "AI Mentor uses your location while the app is open to provide regional career context."
       }
     },
     "android": {
@@ -32,9 +29,7 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_BACKGROUND_LOCATION",
-        "android.permission.FOREGROUND_SERVICE_LOCATION"
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "web": {
@@ -52,12 +47,10 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow AI Mentor to use your location.",
-          "locationAlwaysPermission": "AI Mentor requires continuous 24/7 background location access for operations telemetry.",
-          "locationWhenInUsePermission": "AI Mentor needs location access to provide regional career context and live telemetry.",
-          "isIosBackgroundLocationEnabled": true,
-          "isAndroidBackgroundLocationEnabled": true,
-          "isAndroidForegroundServiceEnabled": true
+          "locationWhenInUsePermission": "AI Mentor uses your location while the app is open to provide regional career context.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       "expo-font",
