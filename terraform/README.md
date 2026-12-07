@@ -1,29 +1,25 @@
-# AI Mentor — Google Cloud Terraform Infrastructure (Production-Safe)
+# AI Mentor — Production Google Cloud Run Terraform Configuration
 
-This directory provisions Google Cloud infrastructure for **AI Mentor** in `quick-read-ocr` (`asia-south1`) **without modifying or disrupting the live production `ai-mentor-backend` Cloud Run deployment**.
+Manages the live production Google Cloud Run microservices in **`quick-read-ocr`** (`asia-south1`):
+- `google_cloud_run_v2_service.ai_mentor_backend` (`ai-mentor-backend`)
+- `google_cloud_run_v2_service.ai_mentor_ml` (`ai-mentor-ml`)
 
-## Production Safety Design
-- **Read-Only Live Lookup:** `ai-mentor-backend` is referenced strictly via `data "google_cloud_run_v2_service"` — Terraform never edits, redeploys, or deletes it.
-- **Isolated Namespace (`environment = "iac"`):** All managed resources use the `ai-mentor-iac-*` prefix (`ai-mentor-iac-docker`, `ai-mentor-iac-runner`, `ai-mentor-iac-backend`, `ai-mentor-iac-ml`, `ai-mentor-iac-admin`).
-- **Safe Teardown (`disable_on_destroy = false`):** Running `terraform destroy` cleans up only the `ai-mentor-iac-*` resources and **never** disables GCP APIs used by live production.
+## Security & Zero-Downtime Rules
+- Sensitive values (`DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `SMTP_PASS`) are **never hardcoded** in `.tf` files; they are loaded locally via `terraform.tfvars` (excluded by `.gitignore`).
+- `prevent_destroy = true` is enabled on both production services to block accidental deletion or destructive replacement.
 
-## Quick Start Commands
+## Usage
 
 ```powershell
-# 1. Authenticate Google Cloud SDK for Terraform
-gcloud auth application-default login
-
-# 2. Initialize Terraform providers
 cd terraform
+
+# 1. Initialize provider
 terraform init
 
-# 3. Validate syntax & formatting
+# 2. Validate HCL syntax and formatting
 terraform fmt -check
 terraform validate
 
-# 4. Preview execution plan (verifies zero changes to live ai-mentor-backend)
+# 3. Verify zero drift against live GCP services
 terraform plan
-
-# 5. Provision isolated IaC resources
-terraform apply
 ```

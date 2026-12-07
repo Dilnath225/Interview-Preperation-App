@@ -1,17 +1,22 @@
-# Copy to terraform.tfvars to customize locally (terraform.tfvars is git-ignored)
+# Copy to terraform.tfvars locally (terraform.tfvars is git-ignored and NEVER committed)
 
-project_id                   = "quick-read-ocr"
-region                       = "asia-south1"
-environment                  = "iac" # Protects live production by namespacing as ai-mentor-iac-*
-lookup_existing_backend      = true
-existing_backend_service_name = "ai-mentor-backend"
-deploy_iac_services          = true
-allow_public_access          = true
+project_id                = "quick-read-ocr"
+region                    = "asia-south1"
+cloud_run_service_account = "121422847816-compute@developer.gserviceaccount.com"
 
-# Optional: Replace with custom images once pushed to Artifact Registry or GHCR
-# backend_image = "asia-south1-docker.pkg.dev/quick-read-ocr/ai-mentor-iac-docker/backend:latest"
-# backend_port  = 5000
-# ml_image      = "asia-south1-docker.pkg.dev/quick-read-ocr/ai-mentor-iac-docker/ml-model:latest"
-# ml_port       = 8001
-# admin_image   = "asia-south1-docker.pkg.dev/quick-read-ocr/ai-mentor-iac-docker/admin-portal:latest"
-# admin_port    = 80
+backend_image  = "asia-south1-docker.pkg.dev/quick-read-ocr/cloud-run-source-deploy/dilnath225-interview-preperation-app/ai-mentor-backend:latest"
+ml_image       = "asia-south1-docker.pkg.dev/quick-read-ocr/cloud-run-source-deploy/dilnath225-interview-preperation-app/ai-mentor-ml:latest"
+ml_service_url = "https://ai-mentor-ml-121422847816.asia-south1.run.app"
+
+super_admin_email = "admin@example.com"
+smtp_host         = "smtp.gmail.com"
+smtp_port         = "587"
+smtp_user         = "your-email@gmail.com"
+smtp_pass         = "your-smtp-app-password"
+
+database_url   = "postgresql://user:password@host:6543/postgres?pgbouncer=true"
+direct_url     = "postgresql://user:password@host:5432/postgres"
+jwt_secret     = "replace-with-32-plus-char-production-jwt-secret"
+jwt_expires_in = "7d"
+gemini_api_key = "replace-with-gemini-api-key"
+openai_api_key = "replace-with-openai-api-key"

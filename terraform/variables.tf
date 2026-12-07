@@ -5,90 +5,110 @@ variable "project_id" {
 }
 
 variable "region" {
-  description = "Google Cloud region for Artifact Registry and Cloud Run"
+  description = "Google Cloud region for Cloud Run services"
   type        = string
   default     = "asia-south1"
 }
 
-variable "environment" {
-  description = "Isolated environment suffix so Terraform NEVER collides with live production services"
+variable "cloud_run_service_account" {
+  description = "Runtime IAM Service Account email used by Cloud Run services"
   type        = string
-  default     = "iac"
-
-  validation {
-    condition     = can(regex("^[a-z0-9-]+$", var.environment)) && var.environment != "prod"
-    error_message = "environment must be lowercase alphanumeric/hyphens and not 'prod' to protect live production."
-  }
-}
-
-variable "existing_backend_service_name" {
-  description = "Name of the already-deployed live Cloud Run backend service (read-only lookup)"
-  type        = string
-  default     = "ai-mentor-backend"
-}
-
-variable "lookup_existing_backend" {
-  description = "Whether to read metadata of the existing live Cloud Run backend via a read-only data source"
-  type        = bool
-  default     = true
-}
-
-variable "deploy_iac_services" {
-  description = "Whether to deploy isolated *-iac Cloud Run services alongside Artifact Registry & Secret Manager"
-  type        = bool
-  default     = true
-}
-
-variable "allow_public_access" {
-  description = "Grant allUsers Cloud Run Invoker role on the isolated IaC Cloud Run services"
-  type        = bool
-  default     = true
+  default     = "121422847816-compute@developer.gserviceaccount.com"
 }
 
 variable "backend_image" {
-  description = "Container image for the isolated IaC backend service (defaults to Cloud Run hello image until custom image is pushed)"
+  description = "Container image URI for ai-mentor-backend"
   type        = string
-  default     = "us-docker.pkg.dev/cloudrun/container/hello"
-}
-
-variable "backend_port" {
-  description = "Container port for the isolated IaC backend service (use 5000 when deploying the real AI Mentor backend image)"
-  type        = number
-  default     = 8080
+  default     = "asia-south1-docker.pkg.dev/quick-read-ocr/cloud-run-source-deploy/dilnath225-interview-preperation-app/ai-mentor-backend:231812d6d9d1c864f31e6198bc787e8e2f1e1564"
 }
 
 variable "ml_image" {
-  description = "Container image for the isolated IaC ML microservice"
+  description = "Container image URI for ai-mentor-ml"
   type        = string
-  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+  default     = "asia-south1-docker.pkg.dev/quick-read-ocr/cloud-run-source-deploy/dilnath225-interview-preperation-app/ai-mentor-ml:231812d6d9d1c864f31e6198bc787e8e2f1e1564"
 }
 
-variable "ml_port" {
-  description = "Container port for the isolated IaC ML microservice (use 8001 when deploying the real FastAPI ML image)"
-  type        = number
-  default     = 8080
-}
-
-variable "admin_image" {
-  description = "Container image for the isolated IaC Admin Operations Portal"
+variable "ml_service_url" {
+  description = "Internal/public Cloud Run URL of ai-mentor-ml consumed by ai-mentor-backend"
   type        = string
-  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+  default     = "https://ai-mentor-ml-121422847816.asia-south1.run.app"
 }
 
-variable "admin_port" {
-  description = "Container port for the isolated IaC Admin Portal (use 80 when deploying the real Nginx Admin image)"
-  type        = number
-  default     = 8080
+variable "super_admin_email" {
+  description = "Super-Admin email for live telemetry operations portal"
+  type        = string
+  default     = "sunerarathnayaka@gmail.com"
 }
 
-variable "min_instances" {
-  description = "Minimum Cloud Run instances (0 = scale to zero for $0 idle cost)"
-  type        = number
-  default     = 0
+variable "smtp_host" {
+  description = "SMTP server hostname"
+  type        = string
+  default     = "smtp.gmail.com"
 }
 
-variable "max_instances" {
-  description = "Maximum Cloud Run instances"
-  type        = number
-  default     = 2
+variable "smtp_port" {
+  description = "SMTP server port"
+  type        = string
+  default     = "587"
+}
+
+variable "smtp_user" {
+  description = "SMTP sender email address"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "smtp_pass" {
+  description = "SMTP app password (sensitive — loaded via terraform.tfvars)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "database_url" {
+  description = "PostgreSQL connection pooler URL (sensitive — loaded via terraform.tfvars)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "direct_url" {
+  description = "PostgreSQL direct connection URL (sensitive — loaded via terraform.tfvars)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "jwt_secret" {
+  description = "JWT signing secret (sensitive — loaded via terraform.tfvars)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "jwt_expires_in" {
+  description = "JWT expiration duration"
+  type        = string
+  default     = "7d"
+}
+
+variable "gemini_api_key" {
+  description = "Google Gemini API key (sensitive — loaded via terraform.tfvars)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "openai_api_key" {
+  description = "OpenAI API key (sensitive — loaded via terraform.tfvars)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "backend_extra_env" {
+  description = "Additional environment variables present on live ai-mentor-backend"
+  type        = map(string)
+  default     = {}
 }
