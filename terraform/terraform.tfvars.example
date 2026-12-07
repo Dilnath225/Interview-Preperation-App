@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars to customize locally (terraform.tfvars is git-ignored)
+
+project_id                   = "quick-read-ocr"
+region                       = "asia-south1"
+environment                  = "iac" # Protects live production by namespacing as ai-mentor-iac-*
+lookup_existing_backend      = true
+existing_backend_service_name = "ai-mentor-backend"
+deploy_iac_services          = true
+allow_public_access          = true
+
+# Optional: Replace with custom images once pushed to Artifact Registry or GHCR
+# backend_image = "asia-south1-docker.pkg.dev/quick-read-ocr/ai-mentor-iac-docker/backend:latest"
+# backend_port  = 5000
+# ml_image      = "asia-south1-docker.pkg.dev/quick-read-ocr/ai-mentor-iac-docker/ml-model:latest"
+# ml_port       = 8001
+# admin_image   = "asia-south1-docker.pkg.dev/quick-read-ocr/ai-mentor-iac-docker/admin-portal:latest"
+# admin_port    = 80

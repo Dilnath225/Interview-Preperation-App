@@ -273,3 +273,32 @@ jobs:
       - name: Export Web Bundle Build
         run: npx expo export -p web
 
+  # ========================================================
+  # JOB 4: Infrastructure as Code (Terraform Validation)
+  # ========================================================
+  terraform-ci:
+    name: Terraform IaC Validation (GCP)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./terraform
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Check Terraform Formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize Terraform (Offline Schema Mode)
+        run: terraform init -backend=false
+
+      - name: Validate Terraform Configuration
+        run: terraform validate
+
+
