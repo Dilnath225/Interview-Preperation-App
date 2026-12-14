@@ -1,0 +1,71 @@
+{
+  "uid": "ai-mentor-golden-signals",
+  "title": "AI Mentor — API Golden Signals (Latency, Traffic, Errors, Saturation)",
+  "tags": ["sre", "golden-signals", "ai-mentor"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Traffic — Request Rate (req/sec)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "sum by (job) (rate(http_requests_total[1m]))",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Latency — p95 & p50 Request Duration (seconds)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{job}} p95"
+        },
+        {
+          "expr": "histogram_quantile(0.50, sum by (le, job) (rate(http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{job}} p50"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Errors — HTTP 5xx Error Rate (%)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "(sum(rate(http_requests_total{status_code=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1)) * 100",
+          "legendFormat": "5xx Error %"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Saturation — Active Requests & Node.js Event Loop / Memory",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "http_active_requests",
+          "legendFormat": "Active HTTP Requests"
+        },
+        {
+          "expr": "ai_mentor_backend_process_resident_memory_bytes / 1024 / 1024",
+          "legendFormat": "Backend RSS (MB)"
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,7 @@ google-generativeai>=0.4.1
 python-dotenv>=1.0.1
 python-multipart>=0.0.9
 requests>=2.31.0
+prometheus-fastapi-instrumentator>=7.0.0
 
 # RAG Pipeline Dependencies
 chromadb>=0.4.0

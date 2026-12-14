@@ -18,6 +18,7 @@ import telemetryRoutes from './routes/telemetry.routes';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { ENV } from './config/env';
+import { metricsMiddleware, metricsHandler } from './middlewares/metrics.middleware';
 
 const app: Application = express();
 
@@ -56,6 +57,10 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Static uploads directory
 app.use('/uploads', express.static(path.resolve(process.cwd(), ENV.UPLOADS_DIR)));
+
+// Prometheus metrics endpoint (exposed before auth/rate-limiting for internal scraping)
+app.get('/metrics', metricsHandler);
+app.use(metricsMiddleware);
 
 // Health check endpoint
 app.get('/api/health', (req: Request, res: Response) => {

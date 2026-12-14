@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-mentor-grafana
+  labels:
+    app: ai-mentor-grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-mentor-grafana
+  template:
+    metadata:
+      labels:
+        app: ai-mentor-grafana
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.2.2
+          ports:
+            - containerPort: 3000
+          env:
+            - name: GF_USERS_ALLOW_SIGN_UP
+              value: "false"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-mentor-grafana
+spec:
+  type: ClusterIP
+  ports:
+    - port: 3000
+      targetPort: 3000
+  selector:
+    app: ai-mentor-grafana
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-mentor-alertmanager
+  labels:
+    app: ai-mentor-alertmanager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-mentor-alertmanager
+  template:
+    metadata:
+      labels:
+        app: ai-mentor-alertmanager
+    spec:
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.27.0
+          ports:
+            - containerPort: 9093
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-mentor-alertmanager
+spec:
+  type: ClusterIP
+  ports:
+    - port: 9093
+      targetPort: 9093
+  selector:
+    app: ai-mentor-alertmanager

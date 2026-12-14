@@ -1,0 +1,43 @@
+groups:
+  - name: ai_mentor_sre_alerts
+    rules:
+      - alert: HighHostCPUUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Host CPU Usage ({{ $value | printf \"%.1f\" }}%)"
+          description: "Host CPU utilization on {{ $labels.instance }} has exceeded 85% for more than 2 minutes."
+
+      - alert: HighHostMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Host Memory Usage ({{ $value | printf \"%.1f\" }}%)"
+          description: "Available host memory on {{ $labels.instance }} is below 15% (>85% used)."
+
+      - alert: ServiceTargetDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Scrape Target Down: {{ $labels.job }}"
+          description: "Prometheus target {{ $labels.instance }} (job {{ $labels.job }}) has been unreachable for 1 minute."
+
+      - alert: HighHTTP5xxErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status_code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total[5m])), 1)
+          ) * 100 > 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High HTTP 5xx Error Rate ({{ $value | printf \"%.2f\" }}%)"
+          description: "HTTP 5xx error rate across AI Mentor APIs has exceeded 5% over the last 5 minutes."

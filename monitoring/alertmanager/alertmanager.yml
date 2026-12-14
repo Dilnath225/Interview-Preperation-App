@@ -1,0 +1,16 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ['alertname', 'job', 'severity']
+  group_wait: 15s
+  group_interval: 2m
+  repeat_interval: 1h
+  receiver: 'sre-default'
+
+receivers:
+  - name: 'sre-default'
+    # Add Slack / PagerDuty / Email webhook receivers here for production paging
+    webhook_configs:
+      - url: 'http://localhost:9093/api/v2/status'
+        send_resolved: true
