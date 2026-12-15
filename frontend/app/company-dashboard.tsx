@@ -545,20 +545,40 @@ export default function CompanyDashboardScreen() {
     }
   };
 
-  const handleOpenCv = (resumeUrl: string) => {
-    if (!resumeUrl) return;
-    const fullUrl = resumeUrl.startsWith('http')
-      ? resumeUrl
-      : `${API_BASE_URL.replace('/api', '')}${resumeUrl.startsWith('/') ? '' : '/'}${resumeUrl}`;
-
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(fullUrl, '_blank');
+  const handleOpenCv = async (resumeUrl: string) => {
+    if (!resumeUrl || !resumeUrl.trim()) {
+      Alert.alert('No CV Attached', 'This candidate did not attach a CV file.');
       return;
     }
 
-    Linking.openURL(fullUrl).catch(() =>
-      Alert.alert('CV Link', `Candidate attached CV: ${resumeUrl}`)
-    );
+    const trimmed = resumeUrl.trim();
+    const baseHost = API_BASE_URL.replace(/\/api\/?$/, '');
+    const fullUrl =
+      trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')
+        ? trimmed
+        : `${baseHost}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(encodeURI(fullUrl), '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    if (fullUrl.startsWith('data:')) {
+      Alert.alert('CV Attached', 'This CV was attached as inline data. Please open it from the Web Recruiter Portal to download.');
+      return;
+    }
+
+    try {
+      const encodedUrl = encodeURI(fullUrl);
+      const supported = await Linking.canOpenURL(encodedUrl);
+      if (!supported) {
+        Alert.alert('Unable to Open CV', `Cannot open CV URL: ${encodedUrl}`);
+        return;
+      }
+      await Linking.openURL(encodedUrl);
+    } catch {
+      Alert.alert('Unable to Open CV', `Could not open CV link: ${fullUrl}`);
+    }
   };
 
   const runVerifyCredential = async (credIdToVerify?: string) => {
