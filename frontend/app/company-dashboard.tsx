@@ -698,7 +698,7 @@ export default function CompanyDashboardScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ResponsiveContainer>
+      <ResponsiveContainer style={{ flex: 1 }} noPadding={!isLargeScreen}>
         {/* Top Recruiter Header & Navbar */}
         <AnimatedEntrance delay={0} direction="down">
         <View style={styles.topBar}>
@@ -723,14 +723,14 @@ export default function CompanyDashboardScreen() {
                   <Ionicons name="business" size={18} color="#38BDF8" />
                 </View>
               )}
-              <View style={{ flexShrink: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <Text style={styles.companyNameText} numberOfLines={1}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={[styles.companyNameText, { flexShrink: 1 }]} numberOfLines={1}>
                     {company?.name || 'Recruiter Portal'}
                   </Text>
-                  <View style={styles.verifiedPill}>
-                    <Ionicons name="checkmark-circle" size={11} color="#38BDF8" />
-                    <Text style={styles.verifiedPillText}>RECRUITER</Text>
+                  <View style={[styles.verifiedPill, { flexShrink: 0 }]}>
+                    <Ionicons name="checkmark-circle" size={10} color="#38BDF8" />
+                    <Text style={styles.verifiedPillText} numberOfLines={1}>PRO</Text>
                   </View>
                 </View>
                 <Text style={styles.companySub} numberOfLines={1}>

@@ -15,14 +15,17 @@ export const ResponsiveContainer: React.FC<ResponsiveContainerProps> = ({
   maxWidth,
   noPadding = false,
 }) => {
-  const { maxContentWidth, contentPadding, isDesktop } = useResponsive();
+  const { maxContentWidth, contentPadding } = useResponsive();
 
   const containerMaxWidth = maxWidth ?? maxContentWidth;
+  const flatStyle = StyleSheet.flatten(style) || {};
+  const hasFlex = flatStyle.flex !== undefined;
 
   return (
     <View
       style={[
         styles.outer,
+        hasFlex && { flex: flatStyle.flex },
         {
           paddingHorizontal: noPadding ? 0 : contentPadding,
         },
