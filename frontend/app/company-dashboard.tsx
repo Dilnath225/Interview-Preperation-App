@@ -539,7 +539,10 @@ export default function CompanyDashboardScreen() {
       if (selectedApp && selectedApp.id === appId) {
         setSelectedApp((prev: any) => ({ ...prev, status }));
       }
-      Alert.alert('Status Updated', `Application marked as ${status}`);
+      Alert.alert(
+        'Status Updated',
+        `Application marked as ${status}. Candidate has been notified via email and in-app status.`
+      );
     } catch (e: any) {
       Alert.alert('Update Failed', e.response?.data?.message || e.message || 'Could not update status');
     }
@@ -552,6 +555,14 @@ export default function CompanyDashboardScreen() {
     }
 
     const trimmed = resumeUrl.trim();
+    if (trimmed.startsWith('file://')) {
+      Alert.alert(
+        'Local Device File',
+        'This older application stored a local phone path before server CV upload was enabled. Ask the candidate to re-attach their CV.'
+      );
+      return;
+    }
+
     const baseHost = API_BASE_URL.replace(/\/api\/?$/, '');
     const fullUrl =
       trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')
@@ -1990,14 +2001,24 @@ export default function CompanyDashboardScreen() {
                   )}
 
                   {selectedApp.resumeUrl && (
-                    <TouchableOpacity
-                      style={styles.downloadCvBtn}
-                      onPress={() => handleOpenCv(selectedApp.resumeUrl)}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="document-attach" size={18} color="#070C12" />
-                      <Text style={styles.downloadCvBtnText}>View / Download Attached CV</Text>
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <TouchableOpacity
+                        style={[styles.downloadCvBtn, { flex: 1 }]}
+                        onPress={() => handleOpenCv(selectedApp.resumeUrl)}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="eye-outline" size={16} color="#070C12" />
+                        <Text style={styles.downloadCvBtnText}>View CV</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.downloadCvBtn, { flex: 1, backgroundColor: '#38BDF8' }]}
+                        onPress={() => handleOpenCv(selectedApp.resumeUrl)}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="download-outline" size={16} color="#070C12" />
+                        <Text style={styles.downloadCvBtnText}>Download CV</Text>
+                      </TouchableOpacity>
+                    </View>
                   )}
 
                   {/* Direct Contact CTAs */}

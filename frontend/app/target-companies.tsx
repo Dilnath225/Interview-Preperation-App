@@ -96,22 +96,17 @@ export default function TargetCompaniesScreen() {
           size: file.size,
         });
 
-        // Auto upload CV to obtain permanent download path
+        // Auto upload CV to obtain permanent server download path
         setUploadingCv(true);
         try {
-          const uploadRes = await api.uploadResume(
-            file,
-            selectedJob?.department,
-            selectedJob?.companyName,
-            selectedJob?.description
-          );
-          if (uploadRes?.data?.resume?.id || uploadRes?.data?.resumeUrl) {
-            setApplicantResumeUrl(uploadRes.data.resumeUrl || `/uploads/resumes/${file.name}`);
+          const uploadRes = await api.uploadJobCv(file);
+          if (uploadRes.success && uploadRes.data?.resumeUrl) {
+            setApplicantResumeUrl(uploadRes.data.resumeUrl);
           } else {
-            setApplicantResumeUrl(file.uri);
+            Alert.alert('Upload Notice', 'Could not upload CV to server. Please try again.');
           }
         } catch {
-          setApplicantResumeUrl(file.name);
+          Alert.alert('Upload Notice', 'Could not upload CV to server. Please try again.');
         } finally {
           setUploadingCv(false);
         }

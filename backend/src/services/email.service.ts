@@ -255,4 +255,84 @@ export class EmailService {
 
     return { success: true, mode: 'dev' };
   }
+
+  /**
+   * Sends an automated enterprise application status email to a candidate
+   */
+  static async sendApplicationStatusEmail(params: {
+    toEmail: string;
+    candidateName: string;
+    companyName: string;
+    jobTitle: string;
+    status: string;
+  }) {
+    const { toEmail, candidateName, companyName, jobTitle, status } = params;
+    const transporter = this.getTransporter();
+    const upper = status.toUpperCase();
+
+    const statusMeta: Record<string, { subject: string; headline: string; badge: string; color: string; body: string }> = {
+      SHORTLISTED: {
+        subject: `Shortlisted: ${jobTitle} at ${companyName}`,
+        headline: 'You Have Been Shortlisted!',
+        badge: 'SHORTLISTED',
+        color: '#10B981',
+        body: `Great news! <strong>${companyName}</strong> has reviewed your application for <strong>${jobTitle}</strong> and shortlisted you for the next stage of their hiring process.`,
+      },
+      INTERVIEWING: {
+        subject: `Selected for Next Process (Interview): ${jobTitle} at ${companyName}`,
+        headline: 'Selected for Next Process — Interview Stage',
+        badge: 'SELECTED FOR INTERVIEW',
+        color: '#38BDF8',
+        body: `Congratulations! <strong>${companyName}</strong> has selected your profile for the next process (Interview Stage) for <strong>${jobTitle}</strong>. The recruiting team will reach out shortly with scheduling details.`,
+      },
+      ACCEPTED: {
+        subject: `Offer / Selected: ${jobTitle} at ${companyName}`,
+        headline: 'Congratulations — Application Accepted!',
+        badge: 'OFFER / SELECTED',
+        color: '#00F5D4',
+        body: `Congratulations! <strong>${companyName}</strong> has marked your application for <strong>${jobTitle}</strong> as <strong>Accepted / Hired</strong>.`,
+      },
+      REJECTED: {
+        subject: `Application Update: ${jobTitle} at ${companyName}`,
+        headline: 'Application Status Update',
+        badge: 'NOT SELECTED',
+        color: '#EF4444',
+        body: `Thank you for applying for <strong>${jobTitle}</strong> at <strong>${companyName}</strong>. After careful review, the team has decided to move forward with other candidates at this time.`,
+      },
+      REVIEWING: {
+        subject: `Application Under Review: ${jobTitle} at ${companyName}`,
+        headline: 'Your Application Is Under Review',
+        badge: 'REVIEWING',
+        color: '#F59E0B',
+        body: `<strong>${companyName}</strong> is currently reviewing your application for <strong>${jobTitle}</strong>. You can track live updates in the AI Mentor app.`,
+      },
+    };
+
+    const meta = statusMeta[upper] || statusMeta.REVIEWING;
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#070C12; color:#F8FAFC; padding:28px; border-radius:12px; max-width:560px; margin:0 auto;">
+        <div style="font-size:12px; font-weight:800; color:${meta.color}; letter-spacing:1px; margin-bottom:8px;">${meta.badge}</div>
+        <h2 style="margin:0 0 12px; color:#FFFFFF;">${meta.headline}</h2>
+        <p style="color:#CBD5E1; line-height:1.6;">Hi ${candidateName},</p>
+        <p style="color:#CBD5E1; line-height:1.6;">${meta.body}</p>
+        <p style="color:#64748B; font-size:12px; margin-top:24px;">AI Mentor Enterprise Recruiting • Live status synced to your mobile app.</p>
+      </div>
+    `;
+
+    if (transporter) {
+      try {
+        await transporter.sendMail({
+          from: ENV.SMTP_FROM,
+          to: toEmail,
+          subject: meta.subject,
+          text: `${meta.headline} - ${jobTitle} at ${companyName}`,
+          html,
+        });
+        return { success: true, mode: 'smtp' };
+      } catch (err: any) {
+        console.warn(`[EmailService] Status email error (${err.message})`);
+      }
+    }
+    return { success: true, mode: 'dev_console' };
+  }
 }

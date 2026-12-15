@@ -9,6 +9,17 @@ export class JobController {
   // ─────────────────────────────────────────────────────────
 
   /**
+   * Uploads a candidate CV file and returns its public download URL
+   */
+  static uploadCv = async (req: Request, res: Response) => {
+    if (!req.file) {
+      throw ApiError.badRequest('No CV file uploaded.');
+    }
+    const resumeUrl = `/uploads/${req.file.filename}`;
+    return sendResponse(res, 201, { resumeUrl, fileName: req.file.originalname }, 'CV uploaded successfully.');
+  };
+
+  /**
    * Creates a new job posting for the authenticated company
    */
   static createJob = async (req: Request, res: Response) => {

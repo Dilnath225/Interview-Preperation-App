@@ -803,6 +803,26 @@ class ApiClient {
     return this.request<any>('post', `/jobs/${jobId}/apply`, data);
   }
 
+  async uploadJobCv(fileOrAsset: any) {
+    const formData = new FormData();
+    if (Platform.OS === 'web') {
+      if (fileOrAsset.file) {
+        formData.append('file', fileOrAsset.file, fileOrAsset.name || 'cv.pdf');
+      } else if (fileOrAsset.uri) {
+        const resp = await fetch(fileOrAsset.uri);
+        const blob = await resp.blob();
+        formData.append('file', blob, fileOrAsset.name || 'cv.pdf');
+      }
+    } else {
+      formData.append('file', {
+        uri: fileOrAsset.uri,
+        name: fileOrAsset.name || 'cv.pdf',
+        type: fileOrAsset.mimeType || 'application/pdf',
+      } as any);
+    }
+    return this.request<{ resumeUrl: string; fileName?: string }>('post', '/jobs/upload-cv', formData);
+  }
+
   async getMyApplications() {
     return this.request<any>('get', '/jobs/my/applications');
   }

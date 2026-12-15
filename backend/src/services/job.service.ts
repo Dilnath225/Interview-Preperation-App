@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma';
 import { ApiError } from '../utils/apiError';
+import { EmailService } from './email.service';
 
 export interface CreateJobDTO {
   title: string;
@@ -454,7 +455,15 @@ export class JobService {
   static async updateApplicationStatus(companyId: string, applicationId: string, status: string) {
     const app = await prisma.jobApplication.findUnique({
       where: { id: applicationId },
-      include: { job: { select: { companyId: true } } },
+      include: {
+        job: {
+          select: {
+            companyId: true,
+            title: true,
+            company: { select: { name: true } },
+          },
+        },
+      },
     });
 
     if (!app) {
@@ -465,10 +474,22 @@ export class JobService {
       throw ApiError.forbidden('You do not have permission to update this application.');
     }
 
+    const nextStatus = status.toUpperCase();
     const updated = await prisma.jobApplication.update({
       where: { id: applicationId },
-      data: { status: status.toUpperCase() },
+      data: { status: nextStatus },
     });
+
+    // Fire-and-forget automated candidate notification email
+    if (app.email) {
+      EmailService.sendApplicationStatusEmail({
+        toEmail: app.email,
+        candidateName: app.fullName,
+        companyName: app.job.company?.name || 'Hiring Partner',
+        jobTitle: app.job.title,
+        status: nextStatus,
+      }).catch(() => {});
+    }
 
     return updated;
   }
