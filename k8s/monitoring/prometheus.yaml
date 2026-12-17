@@ -18,8 +18,8 @@ spec:
         - name: prometheus
           image: prom/prometheus:v2.54.1
           args:
-            - '--config.file=/etc/prometheus/prometheus.yml'
-            - '--storage.tsdb.retention.time=15d'
+            - "--config.file=/etc/prometheus/prometheus.yml"
+            - "--storage.tsdb.retention.time=15d"
           ports:
             - containerPort: 9090
           volumeMounts:

@@ -24,9 +24,12 @@ The project is structured as a scalable, production-ready **Microservices Archit
 ```
 Interview-Preperation-App/
 ├── frontend/          # React Native (Expo SDK 58) Mobile & Web Client
-├── backend/           # Node.js + Express + TypeScript + Prisma ORM
-├── ML-model/          # Python FastAPI + ChromaDB (RAG) + OpenCV + Gemini
-├── k8s/               # Kubernetes Deployment Manifests
+├── backend/           # Node.js + Express + TypeScript + Prisma ORM + Socket.io + Prometheus /metrics
+├── ML-model/          # Python FastAPI + ChromaDB (RAG) + OpenCV + Gemini + Prometheus /metrics
+├── admin-portal/      # Vite + React 19 + Tailwind + Leaflet Live Operations Portal
+├── terraform/         # Google Cloud Run Infrastructure as Code (IaC)
+├── monitoring/        # Prometheus, Grafana, Alertmanager, Node Exporter & cAdvisor
+├── k8s/               # Kubernetes Deployment & Monitoring Manifests (k8s/monitoring/)
 └── docker-compose.yml # Complete Multi-container Orchestration
 ```
 
@@ -74,13 +77,16 @@ graph TD
 | Domain | Technology | Purpose |
 | :--- | :--- | :--- |
 | **Frontend** | React Native (Expo SDK 58), Expo Router, TypeScript | Cross-platform mobile (iOS, Android) and responsive web UI |
-| **Core Backend** | Node.js, Express, TypeScript | REST API, authentication, business logic, test runner |
+| **Admin Portal** | Vite, React 19, Tailwind CSS, Leaflet, Zustand | Real-time Operations Command Center & live telemetry map |
+| **Core Backend** | Node.js, Express, TypeScript, Socket.io | REST API, JWT auth, WebSocket telemetry, automated email notifications |
 | **ORM & DB** | Prisma ORM, PostgreSQL (Supabase Cloud) | Type-safe queries, migration management, relational data |
-| **AI / ML Service** | Python 3.10+, FastAPI, Uvicorn | High-performance asynchronous AI microservice |
+| **AI / ML Service** | Python 3.11, FastAPI, Uvicorn | High-performance asynchronous AI microservice |
 | **Vector DB** | ChromaDB, Sentence-Transformers (`all-MiniLM-L6-v2`) | Embeddings storage & semantic document retrieval (RAG) |
-| **LLM Engine** | Google Gemini (`gemini-3.5-flash` / Generative AI) | Answer evaluation, coaching feedback, ATS parsing |
+| **LLM Engine** | Google Gemini / OpenAI | Answer evaluation, coaching feedback, ATS parsing |
 | **Computer Vision** | OpenCV / MediaPipe | Real-time candidate gaze & eye-contact tracking |
-| **DevOps** | Docker, Docker Compose, Cloudflare Tunnels | Multi-container deployment and secure remote tunneling |
+| **Cloud & IaC** | Google Cloud Run, Terraform (`hashicorp/google`), Artifact Registry | Serverless production hosting & Infrastructure as Code |
+| **Observability** | Prometheus, Grafana, Alertmanager, Node Exporter, cAdvisor | `/metrics` instrumentation, Golden Signals dashboards & SRE alerts |
+| **DevOps & CI/CD** | Docker, Docker Compose, Kubernetes, GitHub Actions | Multi-container orchestration, CI/CD, and automated iOS `.ipa` builds |
 
 ---
 
@@ -179,6 +185,41 @@ docker compose up --build -d
 ```
 
 Compose refuses to start without environment-specific database credentials and a JWT secret. For Supabase setup, database baseline adoption, deployment order, backups, and sanitized staging restores, see [the operations reliability runbook](docs/operations-reliability.md).
+
+---
+
+## 🌐 Live Production Deployment (Google Cloud Run)
+
+- **Web App (`ai-mentor-frontend`):** https://ai-mentor-frontend-121422847816.asia-south1.run.app
+- **Core API (`ai-mentor-backend`):** https://ai-mentor-backend-121422847816.asia-south1.run.app
+- **ML Microservice (`ai-mentor-ml`):** https://ai-mentor-ml-121422847816.asia-south1.run.app
+
+---
+
+## 🏗️ Infrastructure as Code (Terraform)
+
+The `terraform/` directory manages the live Google Cloud Run services (`ai-mentor-backend` and `ai-mentor-ml`) in `quick-read-ocr` (`asia-south1`) with `deletion_protection = true` and `prevent_destroy = true`:
+
+```bash
+cd terraform
+terraform init
+terraform fmt -check
+terraform validate
+terraform plan
+```
+
+---
+
+## 📊 Observability & Monitoring (`monitoring/` & `k8s/monitoring/`)
+
+Both `ai-mentor-backend` (`prom-client`) and `ai-mentor-ml` (`prometheus-fastapi-instrumentator`) expose `/metrics` endpoints scraped every 15s by Prometheus, visualized in Grafana (`http://localhost:3001`), and alerted via Alertmanager:
+
+```bash
+cd monitoring
+docker compose up -d
+```
+
+Kubernetes manifests are available under `k8s/monitoring/` (`kubectl apply -f k8s/monitoring/`).
 
 ---
 
