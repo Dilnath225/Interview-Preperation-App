@@ -334,6 +334,18 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Print Trivy Filesystem Findings Summary
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          scanners: 'vuln,secret'
+          skip-dirs: 'frontend/node_modules,backend/node_modules,admin-portal/node_modules,.git'
+          exit-code: '0'
+
       - name: Run Trivy Filesystem Scan (SARIF)
         uses: aquasecurity/trivy-action@v0.35.0
         with:
