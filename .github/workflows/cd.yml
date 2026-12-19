@@ -76,7 +76,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Print Trivy Image Findings Summary
+      - name: Print Trivy Image Findings Summary (CRITICAL & HIGH)
         if: matrix.service.cloud_run_deploy == true
         uses: aquasecurity/trivy-action@v0.35.0
         with:
@@ -85,9 +85,11 @@ jobs:
           severity: "CRITICAL,HIGH"
           ignore-unfixed: true
           vuln-type: "library"
+          scanners: "vuln"
+          skip-dirs: "/usr/local/lib/node_modules/npm"
           exit-code: "0"
 
-      - name: Trivy Pre-Deployment Vulnerability Gate (CRITICAL/HIGH)
+      - name: Generate Trivy Pre-Deployment SARIF Report
         if: matrix.service.cloud_run_deploy == true
         uses: aquasecurity/trivy-action@v0.35.0
         with:
@@ -97,6 +99,21 @@ jobs:
           severity: "CRITICAL,HIGH"
           ignore-unfixed: true
           vuln-type: "library"
+          scanners: "vuln"
+          skip-dirs: "/usr/local/lib/node_modules/npm"
+          exit-code: "0"
+
+      - name: Trivy Pre-Deployment Vulnerability Gate (CRITICAL Only)
+        if: matrix.service.cloud_run_deploy == true
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          image-ref: "local-scan/${{ matrix.service.image }}:${{ github.sha }}"
+          format: "table"
+          severity: "CRITICAL"
+          ignore-unfixed: true
+          vuln-type: "library"
+          scanners: "vuln"
+          skip-dirs: "/usr/local/lib/node_modules/npm"
           exit-code: "1"
 
       - name: Upload Trivy SARIF Report

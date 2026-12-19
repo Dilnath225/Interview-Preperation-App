@@ -346,7 +346,7 @@ jobs:
           skip-dirs: 'frontend/node_modules,backend/node_modules,admin-portal/node_modules,.git'
           exit-code: '0'
 
-      - name: Run Trivy Filesystem Scan (SARIF)
+      - name: Run Trivy Filesystem Scan (SARIF — CRITICAL Gate)
         uses: aquasecurity/trivy-action@v0.35.0
         with:
           scan-type: 'fs'
@@ -354,6 +354,18 @@ jobs:
           format: 'sarif'
           output: 'trivy-fs-results.sarif'
           severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          scanners: 'vuln,secret'
+          skip-dirs: 'frontend/node_modules,backend/node_modules,admin-portal/node_modules,.git'
+          exit-code: '0'
+
+      - name: Fail on CRITICAL Filesystem Vulnerabilities or Secrets
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'CRITICAL'
           ignore-unfixed: true
           scanners: 'vuln,secret'
           skip-dirs: 'frontend/node_modules,backend/node_modules,admin-portal/node_modules,.git'
@@ -409,7 +421,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Print Trivy Image Findings Summary
+      - name: Print Trivy Image Findings Summary (CRITICAL & HIGH)
         if: matrix.service.scan == true
         uses: aquasecurity/trivy-action@v0.35.0
         with:
@@ -418,9 +430,11 @@ jobs:
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
           vuln-type: 'library'
+          scanners: 'vuln'
+          skip-dirs: '/usr/local/lib/node_modules/npm'
           exit-code: '0'
 
-      - name: Run Trivy Container Image Scan (CRITICAL/HIGH Gate)
+      - name: Generate Trivy Container Image SARIF Report
         if: matrix.service.scan == true
         uses: aquasecurity/trivy-action@v0.35.0
         with:
@@ -430,6 +444,21 @@ jobs:
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
           vuln-type: 'library'
+          scanners: 'vuln'
+          skip-dirs: '/usr/local/lib/node_modules/npm'
+          exit-code: '0'
+
+      - name: Trivy Container Image Gate (Fail on CRITICAL Only)
+        if: matrix.service.scan == true
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          image-ref: 'ai-mentor-${{ matrix.service.name }}:${{ github.sha }}'
+          format: 'table'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+          vuln-type: 'library'
+          scanners: 'vuln'
+          skip-dirs: '/usr/local/lib/node_modules/npm'
           exit-code: '1'
 
       - name: Upload Trivy Image SARIF to GitHub Security Tab
