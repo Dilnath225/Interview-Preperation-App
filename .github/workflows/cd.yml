@@ -2,15 +2,15 @@ name: AI Mentor Enterprise CD Pipeline (Artifact Registry & Cloud Run)
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
     tags:
-      - 'v*.*.*'
+      - "v*.*.*"
   workflow_dispatch:
     inputs:
       deploy_cloud_run:
-        description: 'Deploy scanned images to Google Cloud Run (asia-south1)'
+        description: "Deploy scanned images to Google Cloud Run (asia-south1)"
         required: false
-        default: 'true'
+        default: true
         type: boolean
 
 concurrency:
@@ -80,32 +80,32 @@ jobs:
         if: matrix.service.cloud_run_deploy == true
         uses: aquasecurity/trivy-action@v0.35.0
         with:
-          image-ref: 'local-scan/${{ matrix.service.image }}:${{ github.sha }}'
-          format: 'table'
-          severity: 'CRITICAL,HIGH'
+          image-ref: "local-scan/${{ matrix.service.image }}:${{ github.sha }}"
+          format: "table"
+          severity: "CRITICAL,HIGH"
           ignore-unfixed: true
-          vuln-type: 'library'
-          exit-code: '0'
+          vuln-type: "library"
+          exit-code: "0"
 
       - name: Trivy Pre-Deployment Vulnerability Gate (CRITICAL/HIGH)
         if: matrix.service.cloud_run_deploy == true
         uses: aquasecurity/trivy-action@v0.35.0
         with:
-          image-ref: 'local-scan/${{ matrix.service.image }}:${{ github.sha }}'
-          format: 'sarif'
-          output: 'cd-trivy-${{ matrix.service.name }}.sarif'
-          severity: 'CRITICAL,HIGH'
+          image-ref: "local-scan/${{ matrix.service.image }}:${{ github.sha }}"
+          format: "sarif"
+          output: "cd-trivy-${{ matrix.service.name }}.sarif"
+          severity: "CRITICAL,HIGH"
           ignore-unfixed: true
-          vuln-type: 'library'
-          exit-code: '1'
+          vuln-type: "library"
+          exit-code: "1"
 
       - name: Upload Trivy SARIF Report
         if: always() && matrix.service.cloud_run_deploy == true
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: 'cd-trivy-${{ matrix.service.name }}.sarif'
-          category: 'cd-trivy-${{ matrix.service.name }}'
+          sarif_file: "cd-trivy-${{ matrix.service.name }}.sarif"
+          category: "cd-trivy-${{ matrix.service.name }}"
 
       - name: Log in to GitHub Container Registry (GHCR)
         uses: docker/login-action@v3
@@ -245,5 +245,5 @@ jobs:
       - name: Validate Kubernetes Manifests (Offline)
         uses: docker://ghcr.io/yannh/kubeconform:v0.6.7
         with:
-          entrypoint: '/kubeconform'
-          args: '-summary -ignore-missing-schemas k8s/'
+          entrypoint: "/kubeconform"
+          args: "-summary -ignore-missing-schemas k8s/"
