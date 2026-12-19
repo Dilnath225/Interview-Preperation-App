@@ -1,8 +1,8 @@
 # ============================================================================
 # AI Mentor — Production Google Cloud Run Infrastructure (Imported Live State)
 #
-# Manages the existing live production Cloud Run services in `quick-read-ocr`
-# (`asia-south1`) with zero downtime and zero secret hardcoding:
+# Manages the existing live production Cloud Run services in `var.project_id`
+# (`var.region`) with zero downtime and zero secret hardcoding:
 #   1. google_cloud_run_v2_service.ai_mentor_backend
 #   2. google_cloud_run_v2_service.ai_mentor_ml
 # ============================================================================
@@ -62,7 +62,17 @@ resource "google_cloud_run_v2_service" "ai_mentor_backend" {
       }
       env {
         name  = "JWT_SECRET"
-        value = var.jwt_secret
+        value = local.secret_ref_enabled["jwt_secret"] ? null : var.jwt_secret
+
+        dynamic "value_source" {
+          for_each = local.secret_ref_enabled["jwt_secret"] ? [1] : []
+          content {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_secrets["jwt_secret"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       env {
         name  = "JWT_EXPIRES_IN"
@@ -70,19 +80,59 @@ resource "google_cloud_run_v2_service" "ai_mentor_backend" {
       }
       env {
         name  = "DATABASE_URL"
-        value = var.database_url
+        value = local.secret_ref_enabled["database_url"] ? null : var.database_url
+
+        dynamic "value_source" {
+          for_each = local.secret_ref_enabled["database_url"] ? [1] : []
+          content {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_secrets["database_url"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       env {
         name  = "DIRECT_URL"
-        value = var.direct_url
+        value = local.secret_ref_enabled["direct_url"] ? null : var.direct_url
+
+        dynamic "value_source" {
+          for_each = local.secret_ref_enabled["direct_url"] ? [1] : []
+          content {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_secrets["direct_url"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       env {
         name  = "GEMINI_API_KEY"
-        value = var.gemini_api_key
+        value = local.secret_ref_enabled["gemini_api_key"] ? null : var.gemini_api_key
+
+        dynamic "value_source" {
+          for_each = local.secret_ref_enabled["gemini_api_key"] ? [1] : []
+          content {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_secrets["gemini_api_key"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       env {
         name  = "OPENAI_API_KEY"
-        value = var.openai_api_key
+        value = local.secret_ref_enabled["openai_api_key"] ? null : var.openai_api_key
+
+        dynamic "value_source" {
+          for_each = local.secret_ref_enabled["openai_api_key"] ? [1] : []
+          content {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_secrets["openai_api_key"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       env {
         name  = "ML_SERVICE_URL"
@@ -98,11 +148,31 @@ resource "google_cloud_run_v2_service" "ai_mentor_backend" {
       }
       env {
         name  = "SMTP_USER"
-        value = var.smtp_user
+        value = local.secret_ref_enabled["smtp_user"] ? null : var.smtp_user
+
+        dynamic "value_source" {
+          for_each = local.secret_ref_enabled["smtp_user"] ? [1] : []
+          content {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_secrets["smtp_user"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       env {
         name  = "SMTP_PASS"
-        value = var.smtp_pass
+        value = local.secret_ref_enabled["smtp_pass"] ? null : var.smtp_pass
+
+        dynamic "value_source" {
+          for_each = local.secret_ref_enabled["smtp_pass"] ? [1] : []
+          content {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_secrets["smtp_pass"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       env {
         name  = "SMTP_FROM"
@@ -124,6 +194,11 @@ resource "google_cloud_run_v2_service" "ai_mentor_backend" {
     }
   }
 
+  depends_on = [
+    google_secret_manager_secret_version.app_secret_versions,
+    google_secret_manager_secret_iam_member.cloud_run_secret_accessor,
+  ]
+
   lifecycle {
     prevent_destroy = true
     ignore_changes = [
@@ -133,6 +208,7 @@ resource "google_cloud_run_v2_service" "ai_mentor_backend" {
       annotations,
       template[0].labels,
       template[0].annotations,
+      template[0].containers[0].image,
     ]
   }
 }
@@ -189,7 +265,17 @@ resource "google_cloud_run_v2_service" "ai_mentor_ml" {
 
       env {
         name  = "GEMINI_API_KEY"
-        value = var.gemini_api_key
+        value = local.secret_ref_enabled["gemini_api_key"] ? null : var.gemini_api_key
+
+        dynamic "value_source" {
+          for_each = local.secret_ref_enabled["gemini_api_key"] ? [1] : []
+          content {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_secrets["gemini_api_key"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
       env {
         name  = "HOST"
@@ -197,6 +283,11 @@ resource "google_cloud_run_v2_service" "ai_mentor_ml" {
       }
     }
   }
+
+  depends_on = [
+    google_secret_manager_secret_version.app_secret_versions,
+    google_secret_manager_secret_iam_member.cloud_run_secret_accessor,
+  ]
 
   lifecycle {
     prevent_destroy = true
@@ -207,6 +298,7 @@ resource "google_cloud_run_v2_service" "ai_mentor_ml" {
       annotations,
       template[0].labels,
       template[0].annotations,
+      template[0].containers[0].image,
     ]
   }
 }

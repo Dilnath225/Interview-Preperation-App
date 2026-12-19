@@ -10,12 +10,16 @@ from services.gemini_service import GeminiService
 from services.ats_service import ATSService
 from services.rag_service import RAGService
 from services.gaze_service import GazeService
+from tracing import setup_opentelemetry
 
 app = FastAPI(
     title="AI Mentor - Python ML/AI Microservice with RAG",
     description="Microservice for LLM Coaching with RAG, Speech/Answer Evaluation, and Resume ATS Scoring",
     version="2.0.0",
 )
+
+# Distributed Tracing (OpenTelemetry -> Jaeger/Tempo; no-op when OTEL_ENABLED=false)
+setup_opentelemetry(app)
 
 # CORS
 app.add_middleware(

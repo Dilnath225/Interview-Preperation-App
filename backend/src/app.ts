@@ -19,6 +19,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { ENV } from './config/env';
 import { metricsMiddleware, metricsHandler } from './middlewares/metrics.middleware';
+import { getActiveTraceContext } from './tracing';
 
 const app: Application = express();
 
@@ -61,6 +62,15 @@ app.use('/uploads', express.static(path.resolve(process.cwd(), ENV.UPLOADS_DIR))
 // Prometheus metrics endpoint (exposed before auth/rate-limiting for internal scraping)
 app.get('/metrics', metricsHandler);
 app.use(metricsMiddleware);
+
+// Attach OpenTelemetry X-Trace-Id header when distributed tracing is active
+app.use((_req: Request, res: Response, next) => {
+  const traceCtx = getActiveTraceContext();
+  if (traceCtx) {
+    res.setHeader('X-Trace-Id', traceCtx.traceId);
+  }
+  next();
+});
 
 // Health check endpoint
 app.get('/api/health', (req: Request, res: Response) => {

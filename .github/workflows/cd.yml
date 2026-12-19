@@ -1,42 +1,63 @@
-name: AI Mentor CD Pipeline
+name: AI Mentor Enterprise CD Pipeline (Artifact Registry & Cloud Run)
 
 on:
   push:
     branches: [ main, master ]
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      deploy_cloud_run:
+        description: 'Deploy scanned images to Google Cloud Run (asia-south1)'
+        required: false
+        default: 'true'
+        type: boolean
+
+concurrency:
+  group: cd-production-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
-  REGISTRY: ghcr.io
-  IMAGE_PREFIX: ${{ github.repository }}
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+  GCP_REGION: ${{ vars.GCP_REGION || 'asia-south1' }}
+  GAR_REGISTRY: ${{ vars.GAR_REGISTRY || 'asia-south1-docker.pkg.dev' }}
+  GAR_REPO_PATH: ${{ vars.GAR_REPO_PATH || secrets.GAR_REPO_PATH }}
+  GHCR_REGISTRY: ghcr.io
+  GHCR_IMAGE_PREFIX: ${{ github.repository }}
 
 jobs:
-  # ========================================================
-  # BUILD & PUSH DOCKER IMAGES
-  # ========================================================
-  build-and-push:
-    name: Build & Push Docker Images
+  # ==========================================================================
+  # JOB 1: Build, Trivy Security Gate, and Push Pinned-SHA Images
+  # ==========================================================================
+  build-scan-and-push:
+    name: Build, Trivy Gate & Push (${{ matrix.service.name }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      security-events: write
+      id-token: write
 
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         service:
           - name: backend
             context: ./backend
             image: ai-mentor-backend
+            cloud_run_deploy: true
           - name: ml-model
             context: ./ML-model
             image: ai-mentor-ml
+            cloud_run_deploy: true
           - name: frontend
             context: ./frontend
             image: ai-mentor-frontend
+            cloud_run_deploy: false
           - name: admin-portal
             context: ./admin-portal
             image: ai-mentor-admin
+            cloud_run_deploy: false
 
     steps:
       - name: Checkout Code
@@ -45,38 +66,166 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract Docker Metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/${{ matrix.service.image }}
-          tags: |
-            type=sha,format=long
-
-      - name: Build and Push Docker Image
-        uses: docker/build-push-action@v5
+      - name: Build Local Image for Pre-Push Trivy Security Gate
+        uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.service.context }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          load: true
+          push: false
+          tags: local-scan/${{ matrix.service.image }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # ========================================================
-  # VALIDATE KUBERNETES MANIFESTS
-  # ========================================================
+      - name: Trivy Pre-Deployment Vulnerability Gate (CRITICAL/HIGH)
+        if: matrix.service.cloud_run_deploy == true
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'local-scan/${{ matrix.service.image }}:${{ github.sha }}'
+          format: 'sarif'
+          output: 'cd-trivy-${{ matrix.service.name }}.sarif'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          vuln-type: 'library'
+          exit-code: '1'
+
+      - name: Upload Trivy SARIF Report
+        if: always() && matrix.service.cloud_run_deploy == true
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'cd-trivy-${{ matrix.service.name }}.sarif'
+          category: 'cd-trivy-${{ matrix.service.name }}'
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.GHCR_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Pinned-SHA Image to GHCR
+        run: |
+          IMAGE_LOWER=$(echo "${{ env.GHCR_REGISTRY }}/${{ env.GHCR_IMAGE_PREFIX }}/${{ matrix.service.image }}" | tr '[:upper:]' '[:lower:]')
+          docker tag "local-scan/${{ matrix.service.image }}:${{ github.sha }}" "${IMAGE_LOWER}:sha-${{ github.sha }}"
+          docker push "${IMAGE_LOWER}:sha-${{ github.sha }}"
+
+      - name: Authenticate to Google Cloud (Artifact Registry)
+        id: gcp-auth
+        if: matrix.service.cloud_run_deploy == true && env.GCP_SA_KEY != ''
+        uses: google-github-actions/auth@v2
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Configure Docker for Google Artifact Registry (asia-south1)
+        if: steps.gcp-auth.outcome == 'success'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.GAR_REGISTRY }}
+          username: _json_key
+          password: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Push Pinned-SHA Image to Google Artifact Registry
+        if: steps.gcp-auth.outcome == 'success'
+        run: |
+          GAR_IMAGE="${{ env.GAR_REGISTRY }}/${{ env.GAR_REPO_PATH }}/${{ matrix.service.image }}:${{ github.sha }}"
+          docker tag "local-scan/${{ matrix.service.image }}:${{ github.sha }}" "${GAR_IMAGE}"
+          docker push "${GAR_IMAGE}"
+
+  # ==========================================================================
+  # JOB 2: Deploy to Google Cloud Run & Post-Deployment Smoke Verification
+  # ==========================================================================
+  deploy-cloud-run:
+    name: Deploy to Google Cloud Run & Smoke Test
+    runs-on: ubuntu-latest
+    needs: build-scan-and-push
+    if: github.event_name != 'workflow_dispatch' || inputs.deploy_cloud_run == true
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: gcp-auth
+        if: env.GCP_SA_KEY != ''
+        uses: google-github-actions/auth@v2
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Notice When GCP_SA_KEY Not Set
+        if: env.GCP_SA_KEY == ''
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          echo "::warning::GCP_SA_KEY is not configured in GitHub Secrets — skipping automated Cloud Run revision rollout and running smoke verification against live Cloud Run endpoints."
+
+      - name: Deploy ai-mentor-ml to Google Cloud Run (asia-south1)
+        id: deploy-ml
+        if: steps.gcp-auth.outcome == 'success'
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ai-mentor-ml
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          region: ${{ env.GCP_REGION }}
+          image: ${{ env.GAR_REGISTRY }}/${{ env.GAR_REPO_PATH }}/ai-mentor-ml:${{ github.sha }}
+
+      - name: Deploy ai-mentor-backend to Google Cloud Run (asia-south1)
+        id: deploy-backend
+        if: steps.gcp-auth.outcome == 'success'
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ai-mentor-backend
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          region: ${{ env.GCP_REGION }}
+          image: ${{ env.GAR_REGISTRY }}/${{ env.GAR_REPO_PATH }}/ai-mentor-backend:${{ github.sha }}
+
+      - name: Post-Deployment Smoke Test — Backend (/api/health) & ML (/health)
+        env:
+          BACKEND_URL: ${{ steps.deploy-backend.outputs.url || vars.BACKEND_CLOUD_RUN_URL || secrets.BACKEND_CLOUD_RUN_URL }}
+          ML_URL: ${{ steps.deploy-ml.outputs.url || vars.ML_CLOUD_RUN_URL || secrets.ML_CLOUD_RUN_URL }}
+        run: |
+          if [ -z "${BACKEND_URL}" ] || [ -z "${ML_URL}" ]; then
+            echo "::warning::BACKEND_CLOUD_RUN_URL / ML_CLOUD_RUN_URL not configured — skipping smoke check."
+            exit 0
+          fi
+          echo "Running post-deployment smoke checks..."
+          echo "Backend Target: ${BACKEND_URL}/api/health"
+          echo "ML Target:      ${ML_URL}/health"
+
+          check_endpoint() {
+            local name="$1"
+            local url="$2"
+            for attempt in $(seq 1 15); do
+              status=$(curl -s -o /tmp/smoke_body.json -w "%{http_code}" --max-time 20 "$url" || echo "000")
+              if [ "$status" = "200" ]; then
+                echo "[PASS] ${name} returned HTTP 200:"
+                cat /tmp/smoke_body.json
+                echo ""
+                return 0
+              fi
+              echo "[RETRY ${attempt}/15] ${name} returned HTTP ${status}, waiting 4s..."
+              sleep 4
+            done
+            echo "::error::Post-deployment smoke check FAILED for ${name} (${url})"
+            exit 1
+          }
+
+          check_endpoint "ai-mentor-backend" "${BACKEND_URL}/api/health"
+          check_endpoint "ai-mentor-ml" "${ML_URL}/health"
+
+  # ==========================================================================
+  # JOB 3: Kubernetes Manifest Schema Validation
+  # ==========================================================================
   deploy-k8s:
     name: Kubernetes Deployment Validation
     runs-on: ubuntu-latest
-    needs: build-and-push
+    needs: build-scan-and-push
 
     steps:
       - name: Checkout Code

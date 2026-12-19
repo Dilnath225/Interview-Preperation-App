@@ -28,6 +28,9 @@ const environmentSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().optional(),
+  OTEL_ENABLED: z.boolean(),
+  OTEL_SERVICE_NAME: z.string().min(1),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url(),
 });
 
 export type Environment = z.infer<typeof environmentSchema>;
@@ -44,7 +47,7 @@ export function parseEnvironment(values: NodeJS.ProcessEnv): Environment {
     JWT_EXPIRES_IN: values.JWT_EXPIRES_IN?.trim() || '3650d',
     ML_SERVICE_URL: values.ML_SERVICE_URL?.trim() || 'http://localhost:8001',
     UPLOADS_DIR: values.UPLOADS_DIR?.trim() || './uploads',
-    SUPER_ADMIN_EMAIL: values.SUPER_ADMIN_EMAIL?.trim() || 'sunerarathnayaka@gmail.com',
+    SUPER_ADMIN_EMAIL: values.SUPER_ADMIN_EMAIL?.trim() || 'admin@aimentor.local',
     GEMINI_API_KEY: values.GEMINI_API_KEY?.trim() || undefined,
     OPENAI_API_KEY: values.OPENAI_API_KEY?.trim() || undefined,
     SMTP_HOST: values.SMTP_HOST?.trim() || undefined,
@@ -52,6 +55,9 @@ export function parseEnvironment(values: NodeJS.ProcessEnv): Environment {
     SMTP_USER: values.SMTP_USER?.trim() || undefined,
     SMTP_PASS: values.SMTP_PASS?.trim() || undefined,
     SMTP_FROM: values.SMTP_FROM?.trim() || undefined,
+    OTEL_ENABLED: ['true', '1', 'yes'].includes((values.OTEL_ENABLED || 'false').trim().toLowerCase()),
+    OTEL_SERVICE_NAME: values.OTEL_SERVICE_NAME?.trim() || 'ai-mentor-backend',
+    OTEL_EXPORTER_OTLP_ENDPOINT: values.OTEL_EXPORTER_OTLP_ENDPOINT?.trim() || 'http://localhost:4318',
   });
 
   if (!parsed.success) {

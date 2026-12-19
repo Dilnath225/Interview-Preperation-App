@@ -37,3 +37,18 @@ test('rejects short JWT secrets, invalid ports, and non-PostgreSQL database URLs
 test('requires SMTP credentials as a pair', () => {
   assert.throws(() => parseEnvironment({ ...validEnvironment, SMTP_USER: 'mailer@example.test' }), /SMTP_USER and SMTP_PASS/);
 });
+
+test('defaults OpenTelemetry tracing to disabled so services run safely without a collector', () => {
+  const parsed = parseEnvironment(validEnvironment);
+  assert.equal(parsed.OTEL_ENABLED, false);
+  assert.equal(parsed.OTEL_SERVICE_NAME, 'ai-mentor-backend');
+  assert.equal(parsed.OTEL_EXPORTER_OTLP_ENDPOINT, 'http://localhost:4318');
+
+  const enabled = parseEnvironment({
+    ...validEnvironment,
+    OTEL_ENABLED: 'true',
+    OTEL_EXPORTER_OTLP_ENDPOINT: 'http://jaeger:4318',
+  });
+  assert.equal(enabled.OTEL_ENABLED, true);
+  assert.equal(enabled.OTEL_EXPORTER_OTLP_ENDPOINT, 'http://jaeger:4318');
+});

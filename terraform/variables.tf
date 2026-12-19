@@ -1,7 +1,7 @@
 variable "project_id" {
-  description = "Google Cloud Project ID"
+  description = "Google Cloud Project ID (set in local terraform.tfvars or via TF_VAR_project_id)"
   type        = string
-  default     = "quick-read-ocr"
+  default     = "<YOUR_GCP_PROJECT_ID>"
 }
 
 variable "region" {
@@ -13,31 +13,31 @@ variable "region" {
 variable "cloud_run_service_account" {
   description = "Runtime IAM Service Account email used by Cloud Run services"
   type        = string
-  default     = "121422847816-compute@developer.gserviceaccount.com"
+  default     = "<PROJECT_NUMBER>-compute@developer.gserviceaccount.com"
 }
 
 variable "backend_image" {
   description = "Container image URI for ai-mentor-backend"
   type        = string
-  default     = "asia-south1-docker.pkg.dev/quick-read-ocr/cloud-run-source-deploy/dilnath225-interview-preperation-app/ai-mentor-backend:231812d6d9d1c864f31e6198bc787e8e2f1e1564"
+  default     = "asia-south1-docker.pkg.dev/<YOUR_GCP_PROJECT_ID>/<YOUR_GAR_REPO>/ai-mentor-backend:SET_IMMUTABLE_TAG"
 }
 
 variable "ml_image" {
   description = "Container image URI for ai-mentor-ml"
   type        = string
-  default     = "asia-south1-docker.pkg.dev/quick-read-ocr/cloud-run-source-deploy/dilnath225-interview-preperation-app/ai-mentor-ml:231812d6d9d1c864f31e6198bc787e8e2f1e1564"
+  default     = "asia-south1-docker.pkg.dev/<YOUR_GCP_PROJECT_ID>/<YOUR_GAR_REPO>/ai-mentor-ml:SET_IMMUTABLE_TAG"
 }
 
 variable "ml_service_url" {
-  description = "Internal/public Cloud Run URL of ai-mentor-ml consumed by ai-mentor-backend"
+  description = "Internal/private Cloud Run URL of ai-mentor-ml consumed by ai-mentor-backend"
   type        = string
-  default     = "https://ai-mentor-ml-121422847816.asia-south1.run.app"
+  default     = "https://ai-mentor-ml-<PROJECT_HASH>.asia-south1.run.app"
 }
 
 variable "super_admin_email" {
   description = "Super-Admin email for live telemetry operations portal"
   type        = string
-  default     = "sunerarathnayaka@gmail.com"
+  default     = "admin@example.com"
 }
 
 variable "smtp_host" {
@@ -111,4 +111,22 @@ variable "backend_extra_env" {
   description = "Additional environment variables present on live ai-mentor-backend"
   type        = map(string)
   default     = {}
+}
+
+variable "use_secret_manager" {
+  description = "Inject sensitive credentials into Cloud Run via Google Secret Manager references instead of plain environment variables"
+  type        = bool
+  default     = true
+}
+
+variable "manage_secret_versions" {
+  description = "Seed Google Secret Manager secret versions from non-empty sensitive variables in terraform.tfvars"
+  type        = bool
+  default     = true
+}
+
+variable "assume_external_secret_versions" {
+  description = "Set true in CI/CD when Secret Manager versions are managed externally in GCP rather than passed via terraform.tfvars"
+  type        = bool
+  default     = false
 }

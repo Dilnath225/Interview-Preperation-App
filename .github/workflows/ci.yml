@@ -1,4 +1,4 @@
-name: AI Mentor CI Pipeline
+name: AI Mentor Enterprise CI & DevSecOps Pipeline
 
 on:
   push:
@@ -7,11 +7,46 @@ on:
     branches: [ main, master, develop ]
   schedule:
     - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
-  # ========================================================
-  # JOB 1: Backend Service Verification & Type Checking
-  # ========================================================
+  # ==========================================================================
+  # JOB 1: SonarCloud Static Code Quality & SAST (Backend, ML, Admin Portal)
+  # ==========================================================================
+  sonarcloud:
+    name: SonarCloud Code Quality & SAST
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository (Full Git Blame History)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run SonarCloud Scan
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+
+      - name: Warn When SONAR_TOKEN Not Configured
+        if: env.SONAR_TOKEN == ''
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          echo "::warning::SONAR_TOKEN is not configured in GitHub Repository Secrets. Add SONAR_TOKEN to enable remote SonarCloud Quality Gate upload."
+
+  # ==========================================================================
+  # JOB 2: Node.js Backend Verification (Lint, Typecheck & Unit Tests)
+  # ==========================================================================
   backend-ci:
     name: Backend CI (Node.js & Prisma)
     runs-on: ubuntu-latest
@@ -45,6 +80,9 @@ jobs:
       - name: Unit Tests
         run: npm run test:unit
 
+  # ==========================================================================
+  # JOB 3: Backend Integration & Database Migration Rollback Tests
+  # ==========================================================================
   backend-integration:
     name: Backend Integration & Migration Tests
     runs-on: ubuntu-latest
@@ -102,36 +140,290 @@ jobs:
       - name: Integration Smoke Test
         run: npm run test:integration
 
-  docker-builds:
-    name: Docker Build (${{ matrix.service.name }})
+  # ==========================================================================
+  # JOB 4: Python FastAPI ML Microservice Lint & Unit Tests
+  # ==========================================================================
+  ml-service-ci:
+    name: ML Microservice CI (FastAPI, Flake8 & Pytest)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./ML-model
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install flake8 pytest httpx
+
+      - name: Lint with Flake8
+        run: |
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+
+      - name: Run FastAPI Unit Tests (Pytest)
+        run: pytest tests/ -v
+
+  # ==========================================================================
+  # JOB 5: Admin Portal & Frontend Web Bundle Verification
+  # ==========================================================================
+  admin-portal-ci:
+    name: Admin Portal CI (React 19 & TypeScript)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./admin-portal
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: admin-portal/package-lock.json
+      - name: Install Dependencies
+        run: npm ci
+      - name: Lint Admin Portal
+        run: npm run lint
+      - name: Build Admin Portal
+        run: npm run build
+
+  frontend-ci:
+    name: Frontend CI (React Native Expo Web)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 (Required by Expo SDK 58)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Export Web Bundle Build
+        run: npx expo export -p web
+
+  # ==========================================================================
+  # JOB 6: Terraform IaC Checks (fmt, validate, plan & PR Comment)
+  # ==========================================================================
+  terraform-ci:
+    name: Terraform IaC Checks & Plan (GCP)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    defaults:
+      run:
+        working-directory: ./terraform
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Terraform Format Check
+        id: fmt
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init (Schema Validation Mode)
+        id: init
+        run: terraform init -backend=false
+
+      - name: Terraform Validate
+        id: validate
+        run: terraform validate -no-color
+
+      - name: Authenticate to Google Cloud (Optional for Live Plan)
+        id: gcp-auth
+        if: env.GCP_SA_KEY != ''
+        uses: google-github-actions/auth@v2
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Terraform Plan (Live GCP State Preview)
+        id: plan
+        if: steps.gcp-auth.outcome == 'success'
+        run: |
+          terraform plan -no-color -input=false -var="assume_external_secret_versions=true" | tee plan_output.txt
+        continue-on-error: true
+
+      - name: Post Terraform Validation & Plan Report on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const planPath = 'terraform/plan_output.txt';
+            let planSnippet = '_Live `terraform plan` skipped (add `GCP_SA_KEY` secret to run live GCP drift preview on PRs)._';
+            if (fs.existsSync(planPath)) {
+              const raw = fs.readFileSync(planPath, 'utf8');
+              const trimmed = raw.length > 55000 ? raw.slice(-55000) : raw;
+              planSnippet = `<details><summary>Show Terraform Plan (${process.env.PLAN_OUTCOME})</summary>\n\n\`\`\`hcl\n${trimmed}\n\`\`\`\n\n</details>`;
+            }
+            const body = [
+              '### 🏗️ Terraform IaC Verification (`terraform/`)',
+              `- **Format (\`terraform fmt -check\`):** \`${{ steps.fmt.outcome }}\``,
+              `- **Initialize (\`terraform init\`):** \`${{ steps.init.outcome }}\``,
+              `- **Validate (\`terraform validate\`):** \`${{ steps.validate.outcome }}\``,
+              `- **Plan (\`terraform plan\`):** \`${process.env.PLAN_OUTCOME || 'skipped'}\``,
+              '',
+              planSnippet
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+            });
+            const existing = comments.find(c => c.user.type === 'Bot' && c.body.includes('Terraform IaC Verification'));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                comment_id: existing.id,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body,
+              });
+            }
+
+  # ==========================================================================
+  # JOB 7: Trivy Filesystem Security Scan (Vulns, Secrets & IaC Misconfigs)
+  # ==========================================================================
+  trivy-fs-scan:
+    name: Trivy Filesystem & Secret Security Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy Filesystem Scan (SARIF)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-fs-results.sarif'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          scanners: 'vuln,secret'
+          skip-dirs: 'frontend/node_modules,backend/node_modules,admin-portal/node_modules,.git'
+          exit-code: '1'
+
+      - name: Upload Trivy FS SARIF to GitHub Security Tab
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-fs-results.sarif'
+          category: 'trivy-filesystem'
+
+  # ==========================================================================
+  # JOB 8: Container Build & Trivy Image Vulnerability Scan (Backend & ML)
+  # ==========================================================================
+  container-security:
+    name: Docker Build & Trivy Scan (${{ matrix.service.name }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     strategy:
       fail-fast: false
       matrix:
         service:
           - name: backend
             context: ./backend
+            scan: true
           - name: ml-model
             context: ./ML-model
+            scan: true
           - name: frontend
             context: ./frontend
+            scan: false
           - name: admin-portal
             context: ./admin-portal
+            scan: false
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
       - name: Build Docker Image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.service.context }}
+          load: ${{ matrix.service.scan }}
           push: false
+          tags: ai-mentor-${{ matrix.service.name }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
+      - name: Run Trivy Container Image Scan (CRITICAL/HIGH Gate)
+        if: matrix.service.scan == true
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'ai-mentor-${{ matrix.service.name }}:${{ github.sha }}'
+          format: 'sarif'
+          output: 'trivy-image-${{ matrix.service.name }}.sarif'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          vuln-type: 'library'
+          exit-code: '1'
+
+      - name: Upload Trivy Image SARIF to GitHub Security Tab
+        if: always() && matrix.service.scan == true
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-image-${{ matrix.service.name }}.sarif'
+          category: 'trivy-image-${{ matrix.service.name }}'
+
+  # ==========================================================================
+  # JOB 9: Production Container Runtime Smoke Test
+  # ==========================================================================
   deployment-smoke:
     name: Production Image Deployment Smoke
     runs-on: ubuntu-latest
-    needs: [backend-integration, docker-builds]
+    needs: [backend-integration, container-security]
     services:
       postgres:
         image: postgres:16-alpine
@@ -179,6 +471,9 @@ jobs:
         if: always()
         run: docker rm --force ai-mentor-backend-smoke || true
 
+  # ==========================================================================
+  # JOB 10: Weekly PostgreSQL Backup Restore & PII Sanitization Verification
+  # ==========================================================================
   postgres-restore-test:
     name: Weekly PostgreSQL Restore And Sanitization Test
     if: github.event_name == 'schedule'
@@ -214,91 +509,3 @@ jobs:
           psql "$BACKUP_DATABASE_URL" --set ON_ERROR_STOP=1 --command "INSERT INTO \"User\" (id, email, password, name, \"updatedAt\") VALUES ('restore-fixture', 'real-person@example.test', 'legacy-password-hash', 'Private Test User', CURRENT_TIMESTAMP)"
       - name: Restore And Sanitize
         run: bash scripts/test-postgres-restore.sh
-
-  # ========================================================
-  # JOB 2: Python ML Microservice Verification
-  # ========================================================
-  ml-service-ci:
-    name: ML Microservice CI (FastAPI & RAG)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./ML-model
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: 'pip'
-
-      - name: Install Dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install flake8 pytest
-
-      - name: Lint with Flake8
-        run: |
-          # stop the build if there are Python syntax errors or undefined names
-          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-
-  # ========================================================
-  # JOB 3: Frontend Web Bundle & Type Checking
-  # ========================================================
-  frontend-ci:
-    name: Frontend CI (React Native Expo Web)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./frontend
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22 (Required by Expo SDK 58)
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install Dependencies
-        run: npm ci --legacy-peer-deps
-
-      - name: Export Web Bundle Build
-        run: npx expo export -p web
-
-  # ========================================================
-  # JOB 4: Infrastructure as Code (Terraform Validation)
-  # ========================================================
-  terraform-ci:
-    name: Terraform IaC Validation (GCP)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./terraform
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: '1.9.8'
-
-      - name: Check Terraform Formatting
-        run: terraform fmt -check -recursive
-
-      - name: Initialize Terraform (Offline Schema Mode)
-        run: terraform init -backend=false
-
-      - name: Validate Terraform Configuration
-        run: terraform validate
-
-

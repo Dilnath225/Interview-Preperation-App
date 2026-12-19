@@ -27,16 +27,15 @@ scrape_configs:
 
   - job_name: 'ai-mentor-backend'
     metrics_path: /metrics
-    scheme: https
+    # For remote Cloud Run scraping, copy locally or override target with your private HTTPS URL
     static_configs:
-      - targets: ['ai-mentor-backend-121422847816.asia-south1.run.app']
+      - targets: ['host.docker.internal:5000']
         labels:
           service: 'ai-mentor-backend'
 
   - job_name: 'ai-mentor-ml'
     metrics_path: /metrics
-    scheme: https
     static_configs:
-      - targets: ['ai-mentor-ml-121422847816.asia-south1.run.app']
+      - targets: ['host.docker.internal:8001']
         labels:
           service: 'ai-mentor-ml'

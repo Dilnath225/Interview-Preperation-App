@@ -191,14 +191,14 @@ Compose refuses to start without environment-specific database credentials and a
 ## 🌐 Live Production Deployment (Google Cloud Run)
 
 - **Web App (`ai-mentor-frontend`):** https://ai-mentor-frontend-121422847816.asia-south1.run.app
-- **Core API (`ai-mentor-backend`):** https://ai-mentor-backend-121422847816.asia-south1.run.app
-- **ML Microservice (`ai-mentor-ml`):** https://ai-mentor-ml-121422847816.asia-south1.run.app
+- **Core API (`ai-mentor-backend`):** Deployed privately on Google Cloud Run (`asia-south1`) — configured via `EXPO_PUBLIC_API_URL` / `VITE_API_URL`.
+- **ML Microservice (`ai-mentor-ml`):** Deployed privately on Google Cloud Run (`asia-south1`) — consumed internally via `ML_SERVICE_URL`.
 
 ---
 
 ## 🏗️ Infrastructure as Code (Terraform)
 
-The `terraform/` directory manages the live Google Cloud Run services (`ai-mentor-backend` and `ai-mentor-ml`) in `quick-read-ocr` (`asia-south1`) with `deletion_protection = true` and `prevent_destroy = true`:
+The `terraform/` directory manages the live Google Cloud Run services (`ai-mentor-backend` and `ai-mentor-ml`) in `<YOUR_GCP_PROJECT_ID>` (`asia-south1`) with `deletion_protection = true` and `prevent_destroy = true`:
 
 ```bash
 cd terraform

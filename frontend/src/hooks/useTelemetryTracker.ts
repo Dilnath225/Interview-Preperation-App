@@ -20,8 +20,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const LEGACY_BACKGROUND_TASK = 'AI_MENTOR_247_LOCATION_TASK';
 const LEGACY_GEOFENCE_TASK = 'AI_MENTOR_ROLLING_GEOFENCE_TASK';
 
-// Default to live Google Cloud Run production backend
-const DEFAULT_API_URL = 'https://ai-mentor-backend-121422847816.asia-south1.run.app';
+// Default to local backend; set EXPO_PUBLIC_API_URL in .env or CI variables for production builds
+const DEFAULT_API_URL = 'http://localhost:5000';
 
 const API_URL =
   (typeof process !== 'undefined' && (process.env as any).EXPO_PUBLIC_API_URL) || DEFAULT_API_URL;

@@ -55,6 +55,8 @@ uploads/
 *.mobileprovision
 
 # Terraform (never commit state or secret var files)
+.terraform/
+**/.terraform/
 **/.terraform/*
 *.tfstate
 *.tfstate.*
@@ -69,3 +71,17 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
+
+# Cloud credentials & service account keys
+*service-account*.json
+*credentials*.json
+*gcp-key*.json
+*sa-key*.json
+*-key.json
+
+# Local databases & tunneling binaries
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+cloudflared.exe

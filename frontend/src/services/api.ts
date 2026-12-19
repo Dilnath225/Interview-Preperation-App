@@ -5,7 +5,10 @@ import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Set EXPO_PUBLIC_API_URL per environment, including the /api suffix if desired.
-export const CLOUD_RUN_API_URL = 'https://ai-mentor-backend-121422847816.asia-south1.run.app/api';
+export const CLOUD_RUN_API_URL =
+  process.env.EXPO_PUBLIC_API_URL?.trim()
+    ? `${process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '').replace(/\/api$/, '')}/api`
+    : 'http://localhost:5000/api';
 
 const normalizeApiUrl = (value: string) => {
   const trimmed = value.trim().replace(/\/+$/, '');

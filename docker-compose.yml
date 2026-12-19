@@ -46,6 +46,9 @@ services:
       - HOST=0.0.0.0
       - CHROMADB_HOST=chromadb
       - CHROMADB_PORT=8000
+      - OTEL_ENABLED=${OTEL_ENABLED:-false}
+      - OTEL_SERVICE_NAME=ai-mentor-ml
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://host.docker.internal:4318}
     depends_on:
       chromadb:
         condition: service_healthy
@@ -74,6 +77,9 @@ services:
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
       - SMTP_FROM=${SMTP_FROM:-}
+      - OTEL_ENABLED=${OTEL_ENABLED:-false}
+      - OTEL_SERVICE_NAME=ai-mentor-backend
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://host.docker.internal:4318}
     depends_on:
       migrator:
         condition: service_completed_successfully

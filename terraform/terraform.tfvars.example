@@ -1,12 +1,16 @@
 # Copy to terraform.tfvars locally (terraform.tfvars is git-ignored and NEVER committed)
 
-project_id                = "quick-read-ocr"
+project_id                = "<YOUR_GCP_PROJECT_ID>"
 region                    = "asia-south1"
-cloud_run_service_account = "121422847816-compute@developer.gserviceaccount.com"
+cloud_run_service_account = "<PROJECT_NUMBER>-compute@developer.gserviceaccount.com"
 
-backend_image  = "asia-south1-docker.pkg.dev/quick-read-ocr/cloud-run-source-deploy/dilnath225-interview-preperation-app/ai-mentor-backend:latest"
-ml_image       = "asia-south1-docker.pkg.dev/quick-read-ocr/cloud-run-source-deploy/dilnath225-interview-preperation-app/ai-mentor-ml:latest"
-ml_service_url = "https://ai-mentor-ml-121422847816.asia-south1.run.app"
+use_secret_manager              = true
+manage_secret_versions          = true
+assume_external_secret_versions = false
+
+backend_image  = "asia-south1-docker.pkg.dev/<YOUR_GCP_PROJECT_ID>/<YOUR_GAR_REPO>/ai-mentor-backend:SET_IMMUTABLE_TAG"
+ml_image       = "asia-south1-docker.pkg.dev/<YOUR_GCP_PROJECT_ID>/<YOUR_GAR_REPO>/ai-mentor-ml:SET_IMMUTABLE_TAG"
+ml_service_url = "https://ai-mentor-ml-<PROJECT_HASH>.asia-south1.run.app"
 
 super_admin_email = "admin@example.com"
 smtp_host         = "smtp.gmail.com"
