@@ -76,6 +76,17 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Print Trivy Image Findings Summary
+        if: matrix.service.cloud_run_deploy == true
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          image-ref: 'local-scan/${{ matrix.service.image }}:${{ github.sha }}'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          vuln-type: 'library'
+          exit-code: '0'
+
       - name: Trivy Pre-Deployment Vulnerability Gate (CRITICAL/HIGH)
         if: matrix.service.cloud_run_deploy == true
         uses: aquasecurity/trivy-action@v0.35.0

@@ -409,6 +409,17 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Print Trivy Image Findings Summary
+        if: matrix.service.scan == true
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          image-ref: 'ai-mentor-${{ matrix.service.name }}:${{ github.sha }}'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          vuln-type: 'library'
+          exit-code: '0'
+
       - name: Run Trivy Container Image Scan (CRITICAL/HIGH Gate)
         if: matrix.service.scan == true
         uses: aquasecurity/trivy-action@v0.35.0
