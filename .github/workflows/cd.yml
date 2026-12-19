@@ -78,7 +78,7 @@ jobs:
 
       - name: Trivy Pre-Deployment Vulnerability Gate (CRITICAL/HIGH)
         if: matrix.service.cloud_run_deploy == true
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: 'local-scan/${{ matrix.service.image }}:${{ github.sha }}'
           format: 'sarif'
